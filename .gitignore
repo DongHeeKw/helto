@@ -1,0 +1,17 @@
+*.mp4
+*.mov
+*.sqlite*
+.env
+.env.*
+!.env.example
+dataset/raw/
+dataset/private/
+*.pt
+*.pth
+*.onnx
+.venv/
+__pycache__/
+.gradle/
+**/build/
+local.properties
+DerivedData/

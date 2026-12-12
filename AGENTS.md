@@ -1,0 +1,2 @@
+# Engineering rules
+Native capture Android/iOS. Contract-first, TDD + golden-video evaluation. Original recording independent of inference. Unknown != zero. Versioned observations/events/statistics/simulations; deterministic recompute. No facial identification, unauthorized footage, private media in Git, body-based judgments or public youth rankings. Modular monolith before infrastructure. Read architecture and validation docs. Preserve exact original assets, distinguish reconstructions. Report actual verification and limitations.
