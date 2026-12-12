@@ -18,3 +18,8 @@ HELTO는 현실의 스포츠 경험을 데이터, 리플레이, 선택적 AI 피
 - [모바일 UI](doc/ui-ux/mobile.md)
 - [Go/No-Go 및 TDD](doc/test/validation.md)
 - [이미지 목록](image/README.md)
+
+## 상세 대화 보존본 (요약 문서와 별도)
+- [Android/iOS 내부 구조, HELTO 목표 아키텍처, 카메라 병렬 처리, 다중 카메라 Fusion, FPS 목표 및 구현 순서](doc/architecture/mobile-architecture-original.md)
+- [HEROS vs HELTO 전체 비교표, 기업 철학, 브랜드 세계관 및 슬로건](doc/brand/heros-vs-helto-original.md)
+- [HELTO 브랜드 세계관 SVG](image/brand/helto-worldview.svg)
