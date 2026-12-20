@@ -1,0 +1,95 @@
+# Private shot review v1
+
+Each published clip may contain one atomically replaced `shot-review.json` sidecar. Its
+`schema_version` is 1. The envelope binds `session_id`, `source_id` and the
+original's `sha256` to the manifest. `revisions` is an ordered array. Deleting a clip
+removes all versions. A damaged or mismatched file must fail closed.
+
+| Revision field | Meaning |
+| --- | --- |
+| event_id | Local UUID, stable across corrections |
+| revision | Positive integer, contiguous from 1 per event |
+| position_ms | Nonnegative playback offset in the original, in milliseconds. This is a seek target, not a decoded frame PTS or a camera clock. |
+| kind | TWO, THREE or FREE_THROW, selected by the reviewer |
+| made | Boolean, explicitly confirmed |
+| status | VERIFIED or RETRACTED |
+| reason | ADDED, CORRECTED or REMOVED by the local reviewer |
+
+A new verified event starts at revision 1. Correcting or retracting requires the
+current revision and preserves the evidence offset. A duplicate write with the same
+event ID, revision and content does nothing. Differing stale edits are rejected.
+One active shot per exact offset. No player attribution or automatic detection.
+
+## Reviewed statistics v2
+
+The projection folds the latest verified events only, excluding retractions.
+Report the count and scope of reviewed shots. Coverage of the whole game is
+UNKNOWN. Points sum made attempts by value. FG% uses two- and three-point attempts.
+3P% and FT% use their respective attempts. A missing denominator gives null with
+a reason. No reviewed attempts means unknown points, including after the last
+retraction. There is no stored score to edit.
+
+Version 2 adds two [shooting metrics](../doc/algorithm/metrics.md) to the v1
+statistics. The v1 journal format stays unchanged. Sum attempts, makes and points
+before dividing. Retain the numerator and denominator, round only for display
+and allow percentages above 100.
+
+| Metric | Numerator | Denominator | Undefined when |
+| --- | --- | --- | --- |
+| Effective field goal (eFG%) | Field goals made + 0.5 × threes made | Field goals attempted | No reviewed field goal attempts |
+| True shooting (TS%) | Reviewed points | 2 × (field goals attempted + 0.44 × free throws attempted) | No reviewed shots |
+
+Multiply each ratio by 100. TS% is an estimate using a fixed free throw weight.
+Free throws alone can define TS% while eFG% remains unknown.
+
+## Replay suggestions v1
+
+An optional local scan samples up to ten seconds of a saved original, every 200 ms.
+The input is a bounded display-oriented RGB frame and its requested playback
+offset. A missing, ambiguous or unreadable observation is unknown. A segment
+must contain five equally spaced observations of a single orange object.
+The output is an in-memory list of suggested arc peaks, each with a playback
+offset in milliseconds, five normalized image positions and the model version.
+The offset is a seek target. Decoding can return a nearby frame. Positions are
+relative to the top left of the sampled image, with x rightward and y downward.
+
+Neither the pixels nor the model output enter the capture log or shot journal.
+A suggested arc can be a pass or a different object. It has no associated shot
+type, outcome or points. Selecting a suggestion only moves playback. Adding a
+verified event still requires the full shot confirmation flow.
+
+### Displaying a suggestion
+
+The replay UI uses the sampled image aspect ratio to project the five observed
+points onto the centered, aspect-fitted original. A change of sampled dimensions
+breaks the track. The path is explicitly labeled as estimated and can be hidden.
+It appears only on a paused suggested peak. Playing, moving away, clearing
+the scan, or leaving review removes it. Neither the recording nor shot history
+includes a path. Lines joining the samples are visual guides.
+
+### Flight selection v2
+
+`orange-arc-v2` keeps up to four separate orange regions per sample. Five
+consecutive samples must support one distinct moving path. A missing sample,
+a fifth qualifying region or a change of dimensions resets the window.
+The local model compares motion, apparent diameter and shape consistency.
+If two competing paths have similar scores the peak stays unknown.
+Scores rank review candidates only and carry no shot or outcome probability.
+The output fields, retention rules and manual confirmation remain unchanged.
+
+### Flight selection v3
+
+`ball-arc-v3` distinguishes the requested 200 ms sample grid from the actual
+frame timestamps. The middle decoded frame supplies the seek time. The five
+observations must be consecutive on the requested grid and adjacent decoded
+frames must be 100–300 ms apart. Normalize velocity and acceleration by
+the actual intervals. Never fill a missed observation. RGB callers can still
+supply their own frame timestamps. Native YUV input uses a disposable,
+display-oriented mask with background, weak and strong color matches.
+
+Orange is the default. A reviewer may sample a colored ball from one paused
+frame for this review. Keep only the chosen color in memory until cleared or
+review ends. No frame, color or model score is written to the journal.
+At most six candidate regions enter each step. Discard crowded windows that
+exceed the search budget or lack a clearly better trajectory. The output
+remains a seek suggestion requiring human review.

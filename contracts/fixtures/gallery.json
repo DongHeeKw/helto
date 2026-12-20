@@ -1,0 +1,29 @@
+{
+  "frame": {
+    "session_id": "ab30d57e-ff02-41b7-9147-4ac5fea3b450",
+    "source_id": "8ddfcb32-ec89-49d8-af56-7f71e84716c3",
+    "frame_id": "fcf445d0-eabe-4719-bec4-8b6260e099d1",
+    "capture_monotonic_ns": null,
+    "media_pts_us": 4000000123,
+    "width": 640,
+    "height": 480,
+    "rotation_degrees": 0,
+    "crop": { "left": 0, "top": 0, "right": 640, "bottom": 480 },
+    "mirror": false,
+    "pixel_format": "UNKNOWN",
+    "intrinsics": null,
+    "calibration_id": null
+  },
+  "observation": {
+    "schema_version": 1,
+    "id": "6bd8a40f-65d9-4acb-94cd-d4d76d1161a1",
+    "evidence_frame_id": "fcf445d0-eabe-4719-bec4-8b6260e099d1",
+    "model_version": "fake-v1",
+    "coordinate_space": "BUFFER_PIXELS",
+    "visibility": "UNKNOWN",
+    "track_id": null,
+    "geometry": null,
+    "confidence": null,
+    "uncertainty": null
+  }
+}

@@ -1,0 +1,168 @@
+package dev.helto
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
+import dev.helto.core.ArcHint
+import dev.helto.core.Clip
+import dev.helto.core.BallColor
+import java.util.Locale
+import kotlinx.coroutines.*
+
+private const val INTERVAL = 10_000
+private val Orange = Color(0xffffac73)
+
+private fun shortTime(ms: Int) = String.format(Locale.ROOT, "%02d:%02d.%d", ms / 60000, ms / 1000 % 60, ms / 100 % 10)
+
+@Composable
+internal fun ArcPanel(
+    clip: Clip, position: Int, duration: Int, ready: Boolean, pause: () -> Unit, select: (ArcHint?) -> Unit,
+) {
+    if (duration < 1000) return
+    val scope = rememberCoroutineScope()
+    var job by remember(clip) { mutableStateOf<Job?>(null) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var hints by remember(clip) { mutableStateOf<List<ArcHint>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var color by remember(clip) { mutableStateOf(BallColor.Orange) }
+    var sampleTime by remember(clip) { mutableStateOf<Int?>(null) }
+    fun changeColor(next: BallColor) {
+        select(null)
+        hints = null
+        failed = false
+        sampleTime = null
+        color = next
+    }
+    sampleTime?.let { BallColorPicker(clip, it, { sampleTime = null }, ::changeColor) }
+    var scanStart by remember { mutableIntStateOf(0) }
+    val nextStart = (position - INTERVAL / 2).coerceIn(0, maxOf(0, duration - INTERVAL))
+    val start = if (job != null || hints != null || failed) scanStart else nextStart
+    val end = start + minOf(INTERVAL, duration - start)
+    LifecycleStartEffect(clip) { onStopOrDispose { job?.cancel() } }
+    Column(Modifier.fillMaxWidth().background(Color(0xff25242a), ButtonShape).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(28.dp)) {
+                drawPath(Path().apply {
+                    moveTo(0f, size.height * .83f)
+                    quadraticTo(size.width * .47f, -size.height * .38f, size.width, size.height * .78f)
+                }, Orange, style = Stroke(2.dp.toPx()))
+                drawCircle(Orange, 4.dp.toPx(), Offset(size.width * .55f, size.height * .23f))
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text("Ball arcs", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Text(shortTime(start) + " – " + shortTime(end), color = Muted, fontSize = 12.sp)
+            }
+            FilledTonalButton(onClick = {
+                if (job != null) {
+                    job?.cancel()
+                } else if (hints != null || failed) {
+                    select(null)
+                    hints = null
+                    failed = false
+                } else {
+                    pause()
+                    scanStart = nextStart
+                    progress = 0f
+                    job = scope.launch {
+                        try {
+                            hints = scanArcs(clip.video, nextStart, end, color) { progress = it }
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (_: Exception) {
+                            failed = true
+                        } finally {
+                            job = null
+                        }
+                    }
+                }
+            }, modifier = Modifier.testTag("arc-scan"), enabled = ready || job != null,
+                colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xff473427), contentColor = Orange)) {
+                Text(when {
+                    job != null -> "Stop"
+                    hints != null || failed -> "Clear"
+                    else -> "Scan"
+                })
+            }
+        }
+        if (job != null) LinearProgressIndicator(progress = { progress }, color = Orange, modifier = Modifier.fillMaxWidth())
+        val items = hints
+        Text(when {
+            failed -> "This segment couldn’t be read. You can still review it manually."
+            job != null -> "Following possible ball paths on this device…"
+            items == null && color === BallColor.Orange -> "Scan for an orange ball, or pause on the ball to sample its color."
+            items == null -> "Scan with the sampled color. Only confirmed shots count."
+            items.isEmpty() -> "No clear arcs found. Review the video manually."
+            else -> "Tap a time to inspect the estimated path. Only confirmed shots count."
+        }, color = Muted, style = MaterialTheme.typography.bodySmall)
+        if (job == null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ pause(); sampleTime = position }, enabled = ready) {
+                    Canvas(Modifier.size(18.dp)) {
+                        drawCircle(Color(color.rgb or 0xff000000.toInt()))
+                        drawCircle(Color.White.copy(alpha = .5f), style = Stroke(1.dp.toPx()))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (color === BallColor.Orange) "Sample ball color" else "Resample")
+                }
+                if (color !== BallColor.Orange) TextButton({ changeColor(BallColor.Orange) }) { Text("Reset") }
+            }
+        }
+        if (!items.isNullOrEmpty()) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (hint in items) {
+                    FilterChip(selected = position == hint.positionMs,
+                        onClick = { select(hint) }, enabled = ready,
+                        label = { Text(shortTime(hint.positionMs)) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Orange, selectedLabelColor = Graphite))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BoxScope.ArcOverlay(hint: ArcHint, position: Int, playing: Boolean) {
+    if (playing || position != hint.positionMs) return
+    var visible by remember { mutableStateOf(true) }
+    if (visible) Canvas(Modifier.matchParentSize().testTag("estimated-path")) {
+        val points = hint.projectedPath(size.width.toInt(), size.height.toInt(), position, playing)
+            .map { Offset(it.x.toFloat(), it.y.toFloat()) }
+        if (points.size != 5) return@Canvas
+        val line = Path().apply {
+            moveTo(points.first().x, points.first().y)
+            points.drop(1).forEach { lineTo(it.x, it.y) }
+        }
+        drawPath(line, Color.Black.copy(.52f), style = Stroke(4.dp.toPx()))
+        drawPath(line, Orange, style = Stroke(2.dp.toPx()))
+        points.forEachIndexed { index, point ->
+            val r = if (index == 2) 15.dp.toPx() else 4.dp.toPx()
+            drawCircle(Color.Black.copy(.65f), r, point, style = Stroke(4.dp.toPx()))
+            drawCircle(if (index == 2) Lime else Color.White, r, point, style = Stroke(2.dp.toPx()))
+        }
+    }
+    TextButton(
+        onClick = { visible = !visible },
+        modifier = Modifier.align(Alignment.BottomStart).padding(10.dp).testTag("path-toggle"),
+        colors = ButtonDefaults.textButtonColors(containerColor = Color.Black.copy(.82f), contentColor = Orange),
+    ) {
+        Text(if (visible) "Hide estimated path" else "Show estimated path")
+    }
+}

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HELTO capture sample v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["frame", "observation"],
+  "properties": {
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id", "source_id", "frame_id", "capture_monotonic_ns", "media_pts_us",
+        "width", "height", "rotation_degrees", "crop", "mirror", "pixel_format",
+        "intrinsics", "calibration_id"
+      ],
+      "properties": {
+        "session_id": { "$ref": "#/$defs/uuid" },
+        "source_id": { "$ref": "#/$defs/uuid" },
+        "frame_id": { "$ref": "#/$defs/uuid" },
+        "capture_monotonic_ns": { "type": ["integer", "null"], "minimum": 0, "maximum": 9223372036854775807 },
+        "media_pts_us": { "type": ["integer", "null"], "minimum": -9223372036854775808, "maximum": 9223372036854775807 },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "rotation_degrees": { "enum": [0, 90, 180, 270] },
+        "crop": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["left", "top", "right", "bottom"],
+          "properties": {
+            "left": { "type": "integer", "minimum": 0 },
+            "top": { "type": "integer", "minimum": 0 },
+            "right": { "type": "integer", "minimum": 1 },
+            "bottom": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "mirror": { "type": "boolean" },
+        "pixel_format": { "enum": ["YUV_420_888", "UNKNOWN"] },
+        "intrinsics": {
+          "type": ["array", "null"], "items": { "type": "number" }, "minItems": 5, "maxItems": 5
+        },
+        "calibration_id": { "type": ["string", "null"], "format": "uuid" }
+      },
+      "anyOf": [
+        { "properties": { "capture_monotonic_ns": { "type": "integer" } } },
+        { "properties": { "media_pts_us": { "type": "integer" } } }
+      ]
+    },
+    "observation": {
+      "description": "M1 timing probe. Inherits source, session and time from the paired frame.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version", "id", "evidence_frame_id", "model_version", "coordinate_space",
+        "visibility", "track_id", "geometry", "confidence", "uncertainty"
+      ],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "id": { "$ref": "#/$defs/uuid" },
+        "evidence_frame_id": { "$ref": "#/$defs/uuid" },
+        "model_version": { "const": "fake-v1" },
+        "coordinate_space": { "const": "BUFFER_PIXELS" },
+        "visibility": { "const": "UNKNOWN" },
+        "track_id": { "type": "null" },
+        "geometry": { "type": "null" },
+        "confidence": { "type": "null" },
+        "uncertainty": { "type": "null" }
+      }
+    }
+  },
+  "$defs": {
+    "uuid": { "type": "string", "format": "uuid" }
+  }
+}

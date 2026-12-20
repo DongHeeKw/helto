@@ -1,0 +1,153 @@
+package dev.helto
+
+import android.graphics.ImageFormat
+import android.media.Image
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.os.SystemClock
+import dev.helto.core.ArcFinder
+import dev.helto.core.ArcHint
+import dev.helto.core.BallColor
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+
+// Decode a single continuous segment. Thumbnail seeks can repeat keyframes,
+// which destroys the curvature of the five-point track.
+internal suspend fun scanArcs(
+    video: File, start: Int, end: Int, color: BallColor = BallColor.Orange, report: (Float) -> Unit,
+): List<ArcHint> = withContext(Dispatchers.IO) {
+    require(start >= 0 && end - start in 1..10_000)
+    val extractor = MediaExtractor()
+    val finder = ArcFinder()
+    val sampler = MaskSampler(color)
+    var decoded = 0
+    try {
+        extractor.setDataSource(video.path)
+        val track = (0 until extractor.trackCount).first {
+            extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
+        }
+        extractor.selectTrack(track)
+        val format = extractor.getTrackFormat(track)
+        val rotation = if (format.containsKey(MediaFormat.KEY_ROTATION)) format.getInteger(MediaFormat.KEY_ROTATION) else 0
+        val origin = extractor.sampleTime
+        if (start > 0) extractor.seekTo(origin + start * 1000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
+        val decoder = MediaCodec.createDecoderByType(requireNotNull(format.getString(MediaFormat.KEY_MIME)))
+        try {
+            decoder.configure(format, null, null, 0)
+            decoder.start()
+            val info = MediaCodec.BufferInfo()
+            var target = start.toLong()
+            var ended = false
+            val deadline = SystemClock.elapsedRealtime() + 45_000
+            while (target < end) {
+                ensureActive()
+                check(SystemClock.elapsedRealtime() < deadline)
+                if (!ended) {
+                    val input = decoder.dequeueInputBuffer(2_000)
+                    if (input >= 0) {
+                        val size = extractor.readSampleData(requireNotNull(decoder.getInputBuffer(input)), 0)
+                        if (size < 0) {
+                            decoder.queueInputBuffer(input, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            ended = true
+                        } else {
+                            decoder.queueInputBuffer(input, 0, size, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+                val output = decoder.dequeueOutputBuffer(info, 5_000)
+                if (output < 0) continue
+                var sampled = false
+                try {
+                    if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                        val ms = (info.presentationTimeUs - origin) / 1000L
+                        while (target < end && ms - target > 100) target += ArcFinder.STEP_MS
+                        if (target < end && ms in target until end.toLong()) {
+                            requireNotNull(decoder.getOutputImage(output)).use {
+                                sampler.sample(finder, target.toInt(), ms.toInt(), it, rotation)
+                            }
+                            decoded++
+                            sampled = true
+                            target += ArcFinder.STEP_MS
+                        }
+                    }
+                } finally {
+                    decoder.releaseOutputBuffer(output, false)
+                }
+                if (sampled) withContext(Dispatchers.Main) {
+                    report(((target - start).toFloat() / (end - start)).coerceAtMost(1f))
+                }
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+            }
+        } finally {
+            decoder.release()
+        }
+    } finally {
+        extractor.release()
+    }
+    check(decoded >= 5)
+    finder.results()
+}
+
+private class Channel(plane: Image.Plane) {
+    private val data = plane.buffer
+    private val offset = data.position()
+    private val row = plane.rowStride
+    private val pixel = plane.pixelStride
+    operator fun get(x: Int, y: Int) = data.get(offset + row * y + pixel * x).toInt() and 255
+}
+
+// Reuse the small mask across a scan. Chroma rejects most locations before
+// luma access. No frame-sized RGB conversion or bitmap allocation is needed.
+private class MaskSampler(private val color: BallColor) {
+    private var mask = ByteArray(0)
+    private var columns = IntArray(0)
+    private var left = -1
+    private var cropWidth = 0
+
+    fun sample(finder: ArcFinder, target: Int, decoded: Int, image: Image, rotation: Int) {
+        require(image.format == ImageFormat.YUV_420_888)
+        val crop = image.cropRect
+        val scale = maxOf(crop.width(), crop.height(), 256)
+        val w = (crop.width() * 256 / scale).coerceAtLeast(1)
+        val h = (crop.height() * 256 / scale).coerceAtLeast(1)
+        if (mask.size != w * h) mask = ByteArray(w * h)
+        if (columns.size != w || left != crop.left || cropWidth != crop.width()) {
+            left = crop.left
+            cropWidth = crop.width()
+            columns = IntArray(w) { left + (2 * it + 1) * cropWidth / (2 * w) }
+        }
+        val planes = image.planes
+        val luma = Channel(planes[0])
+        val blue = Channel(planes[1])
+        val red = Channel(planes[2])
+        val step = when (rotation) {
+            90 -> h
+            180 -> -1
+            270 -> -h
+            else -> 1
+        }
+        for (y in 0 until h) {
+            val py = crop.top + (2 * y + 1) * crop.height() / (2 * h)
+            var index = when (rotation) {
+                90 -> h - 1 - y
+                180 -> mask.lastIndex - y * w
+                270 -> (w - 1) * h + y
+                else -> y * w
+            }
+            for (px in columns) {
+                val cb = blue[px / 2, py / 2] - 128
+                val cr = red[px / 2, py / 2] - 128
+                mask[index] = if (color.possible(cb, cr)) color.strength(luma[px, py], cb, cr) else 0
+                index += step
+            }
+        }
+        val rotated = rotation == 90 || rotation == 270
+        finder.sampleMask(target, decoded, if (rotated) h else w, if (rotated) w else h, mask)
+    }
+}
