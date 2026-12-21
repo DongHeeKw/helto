@@ -1,6 +1,6 @@
 # HELTO agent handoff
 
-Updated 2026-12-21 · Android 0.7 · Baseline commit `631c738`
+Updated 2026-12-22 · Android 0.7 · Baseline commit `631c738`
 
 **The highest risk is confusing a helpful replay cue with a verified shot.**
 Keep recording independent of inference. Only the human review flow may add
@@ -33,7 +33,7 @@ the product. H4 can proceed independently with access to a phone.
 
 | ID and role | Weakness and starting point | Evidence to return |
 | --- | --- | --- |
-| H1 · Replay | Gaps, camera cuts and no crossing can all produce an empty list. Start with the [review contract](../../contracts/shot-review.md), then the rim detector and [decoder](../../app/android/src/main/kotlin/dev/helto/ArcDecoder.kt). | Distinguish incomplete samples from quiet footage. Exercise gaps, rotation, cuts and cancellation. Show that cues never edit the journal. |
+| H1 · Replay | The UI now distinguishes incomplete four-frame coverage from a quiet scan. It still lacks the times of individual gaps. Start with the [review contract](../../contracts/shot-review.md), then the rim detector and [decoder](../../app/android/src/main/kotlin/dev/helto/ArcDecoder.kt). | Make rejected intervals easy to revisit. Exercise rotation, cuts, seek and cancellation. Show that cues never edit the journal. |
 | H2 · Evaluation | Two isolated makes cannot reveal false positives or misses. Own the [validation log](../test/validation.md) and a local, consent-cleared evaluation manifest. | Label makes, misses, passes, occlusion, net-only movement and camera motion. Split by match, team and venue before tuning. Record ground truth, timestamp tolerance, accepted and rejected intervals, duplicate cues, false positives and missed events. Report coverage separately from precision and recall. |
 | H3 · Vision | The orange tracker needs five observations. The motion detector needs a marked, stable rim. Start with [ArcFinder](../../core/src/main/kotlin/dev/helto/core/ArcFinder.kt) and the trainer. | Compare a candidate against the same frozen H2 split. Break down results by camera angle, ball color and occlusion. Report compute time and abstentions. Keep thresholds versioned and retain the manual fallback. |
 | H4 · Android capture | A short emulator capture says little about a whole game. Own [CaptureController](../../app/android/src/main/kotlin/dev/helto/CaptureController.kt) and [camera lifecycle](../../app/android/src/main/kotlin/dev/helto/Camera.kt). | On a physical phone, record device, OS, duration, thermal state, storage and interruption. Verify the original plays after inference failure and record rejected or lost time. |

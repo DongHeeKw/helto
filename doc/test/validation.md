@@ -97,3 +97,18 @@ under gradual lighting change and net movement. Comparing consecutive frames
 with separate background estimates for each band fixed that case. From the
 repository root, `./gradlew :core:test --tests '*RimMotionTest' :app:android:assembleDebug --offline`
 passed all four focused checks and assembled the debug APK.
+
+## 2026-12-22 · H1 · Rim coverage and competing arcs
+
+The first full core run exposed a v1 assertion that rejected a second
+object without horizontal travel. Under the current contract it cannot
+compete with an eligible flight. Separate cases now require acceptance
+with that distractor and rejection for two mirrored, equally plausible arcs.
+
+The coverage checks initially failed to compile because the report and
+requested timestamps were missing. From the repository root,
+`./gradlew :core:test :app:android:assembleDebug --offline` passed all 35
+core tests and built the Android debug app. The new cases cover quiet footage,
+a truncated tail, a missing requested slot even when actual frame times are
+close, and recovery after a cut. A usable window is a measure of continuity.
+It cannot establish visibility or shot recognition accuracy.

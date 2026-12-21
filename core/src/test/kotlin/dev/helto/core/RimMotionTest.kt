@@ -50,4 +50,38 @@ class RimMotionTest {
         }
         assertTrue(finder.results().isEmpty())
     }
+
+    @Test fun quietFootageAndIncompleteScansReportDifferentCoverage() {
+        val finder = RimMotion()
+        repeat(6) { finder.sample(it * 100, IntArray(1536)) }
+        val complete = finder.report(expectedSamples = 6)
+        assertEquals(3, complete.usableWindows)
+        assertEquals(3, complete.totalWindows)
+        assertTrue(complete.positions.isEmpty())
+        val truncated = finder.report(expectedSamples = 10)
+        assertEquals(3, truncated.usableWindows)
+        assertEquals(7, truncated.totalWindows)
+    }
+
+    @Test fun skippedTargetBreaksMotionEvenWhenDecodedTimesLookClose() {
+        val finder = RimMotion()
+        finder.sample(0, IntArray(1536), requestedMs = 0)
+        for ((i, time) in listOf(150, 300, 400).withIndex()) {
+            finder.sample(time, IntArray(1536) { if (it / 512 == i && it % 32 in 10..21) 190 else 0 },
+                requestedMs = listOf(100, 300, 400)[i])
+        }
+        val scan = finder.report(5)
+        assertEquals(0, scan.usableWindows)
+        assertEquals(2, scan.totalWindows)
+        assertTrue(scan.positions.isEmpty())
+    }
+
+    @Test fun aCutExcludesTheTransitionAndTheDetectorCanRecover() {
+        val finder = RimMotion()
+        repeat(4) { finder.sample(it * 100, IntArray(1536)) }
+        repeat(5) { finder.sample((it + 4) * 100, IntArray(1536) { 200 }) }
+        val scan = finder.report(9)
+        assertEquals(2, scan.usableWindows)
+        assertEquals(6, scan.totalWindows)
+    }
 }

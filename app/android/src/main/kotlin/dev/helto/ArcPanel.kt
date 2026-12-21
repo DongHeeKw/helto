@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.helto.core.ArcHint
 import dev.helto.core.Clip
+import dev.helto.core.RimScan
 import dev.helto.core.BallColor
 import java.util.Locale
 import kotlinx.coroutines.*
@@ -41,14 +42,14 @@ internal fun ArcPanel(
     var hints by remember(clip) { mutableStateOf<List<ArcHint>?>(null) }
     var rim by remember(clip) { mutableStateOf<RimTarget?>(null) }
     var marking by remember(clip) { mutableStateOf(false) }
-    var crossings by remember(clip) { mutableStateOf<List<Int>?>(null) }
+    var rimScan by remember(clip) { mutableStateOf<RimScan?>(null) }
     var failed by remember { mutableStateOf(false) }
     var color by remember(clip) { mutableStateOf(BallColor.Orange) }
     var sampleTime by remember(clip) { mutableStateOf<Int?>(null) }
     fun changeColor(next: BallColor) {
         select(null)
         hints = null
-        crossings = null
+        rimScan = null
         rim = null
         failed = false
         sampleTime = null
@@ -62,7 +63,7 @@ internal fun ArcPanel(
     }
     var scanStart by remember { mutableIntStateOf(0) }
     val nextStart = (position - INTERVAL / 2).coerceIn(0, maxOf(0, duration - INTERVAL))
-    val start = if (job != null || hints != null || crossings != null || failed) scanStart else nextStart
+    val start = if (job != null || hints != null || rimScan != null || failed) scanStart else nextStart
     val end = start + minOf(INTERVAL, duration - start)
     LifecycleStartEffect(clip) { onStopOrDispose { job?.cancel() } }
     Column(Modifier.fillMaxWidth().background(Color(0xff25242a), ButtonShape).padding(14.dp),
@@ -82,10 +83,10 @@ internal fun ArcPanel(
             FilledTonalButton(onClick = {
                 if (job != null) {
                     job?.cancel()
-                } else if (hints != null || crossings != null || failed) {
+                } else if (hints != null || rimScan != null || failed) {
                     select(null)
                     hints = null
-                    crossings = null
+                    rimScan = null
                     failed = false
                 } else {
                     pause()
@@ -95,7 +96,7 @@ internal fun ArcPanel(
                         try {
                             val target = rim
                             if (target == null) hints = scanArcs(clip.video, nextStart, end, color) { progress = it }
-                            else crossings = scanRim(clip.video, nextStart, end, target) { progress = it }
+                            else rimScan = scanRim(clip.video, nextStart, end, target) { progress = it }
                         } catch (cancel: CancellationException) {
                             throw cancel
                         } catch (_: Exception) {
@@ -109,25 +110,36 @@ internal fun ArcPanel(
                 colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xff473427), contentColor = Orange)) {
                 Text(when {
                     job != null -> "Stop"
-                    hints != null || crossings != null || failed -> "Clear"
+                    hints != null || rimScan != null || failed -> "Clear"
                     else -> "Scan"
                 })
             }
         }
         if (job != null) LinearProgressIndicator(progress = { progress }, color = Orange, modifier = Modifier.fillMaxWidth())
         val items = hints
+        val result = rimScan
+        val crossings = result?.positions
         Text(when {
             failed -> "This segment couldn’t be read. You can still review it manually."
             job != null && rim != null -> "Looking for downward motion at the rim…"
             job != null -> "Following possible ball paths on this device…"
+            result != null && result.totalWindows == 0 -> "This segment is too short. Choose a longer one."
+            result != null && result.usableWindows == 0 -> "No continuous frames to review. Try another segment."
+            crossings?.isEmpty() == true && result.usableWindows < result.totalWindows ->
+                "No clear crossing in the readable parts. Review the gaps manually."
             crossings?.isEmpty() == true -> "No clear crossing. Check the rim mark and start with the hoop clear."
-            crossings != null -> "Tap a time to review downward motion. Check the result yourself."
+            result != null -> "Tap a time to review downward motion. Check the result yourself."
             rim != null -> "Start with the hoop clear. Motion near the rim can also come from players or the net."
             items == null && color === BallColor.Orange -> "Scan for an orange ball, or pause on the ball to sample its color."
             items == null -> "Scan with the sampled color. Only confirmed shots count."
             items.isEmpty() -> "No clear arcs. For a fixed camera, mark the rim to find downward motion."
             else -> "Tap a time to inspect the estimated path. Only confirmed shots count."
         }, color = Muted, style = MaterialTheme.typography.bodySmall)
+        if (result != null && result.totalWindows > 0) {
+            Text("Continuous four-frame windows  ${result.usableWindows} / ${result.totalWindows}",
+                color = if (result.usableWindows < result.totalWindows) Orange else Muted,
+                style = MaterialTheme.typography.labelMedium)
+        }
         if (job == null) {
             Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 if (rim == null) TextButton({ pause(); marking = false; sampleTime = position }, enabled = ready) {

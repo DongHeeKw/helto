@@ -106,3 +106,17 @@ widespread scene change. A rim motion hint is separate from an arc hint.
 It carries no ball identification, make/miss, point value or player data.
 No interpolation or journal writes. Discard the small reference grid after
 the scan and clear the marker and suggestions on leaving review.
+
+### Rim scan coverage v1
+
+One crossing needs a reference plus three adjacent brightness comparisons.
+For N requested 100 ms sample slots, there are max(0, N − 3) overlapping
+four-frame windows. Count a window as usable only if all four slots were
+decoded in order without a timing break or rejected scene change. A missing
+slot cannot be bridged even when the decoded timestamps look close together.
+Include undecoded leading and trailing slots in the denominator. With zero
+possible windows the ratio is undefined because the segment is too short.
+
+Show partial or absent coverage separately from a complete scan with no
+motion cue. This describes input continuity only. It does not measure
+visibility, accuracy or the number of shots. Keep the counts in memory.

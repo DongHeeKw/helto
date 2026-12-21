@@ -88,6 +88,11 @@ center of the hoop, adjust the line to span the rim and choose **Use rim**.
 Select a **Motion** time and inspect the original. Use **Move rim** to change
 the mark or **Ball arcs** to return to color tracking.
 
+**Continuous four-frame windows** shows how many groups of four consecutive
+samples the scan could examine. A gap or scene change can interrupt a group.
+If coverage is incomplete, review the original as well. Even complete coverage
+does not guarantee the ball was visible or identify a successful shot.
+
 The local [motion detector](../../core/src/main/kotlin/dev/helto/core/RimMotion.kt)
 samples brightness at 100 ms intervals, subtracts recent movement in each
 band and looks for a crossing in order. It cannot tell a ball from a hand,

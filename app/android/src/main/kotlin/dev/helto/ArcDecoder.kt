@@ -11,6 +11,7 @@ import dev.helto.core.ArcFinder
 import dev.helto.core.ArcHint
 import dev.helto.core.BallColor
 import dev.helto.core.RimMotion
+import dev.helto.core.RimScan
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -23,9 +24,10 @@ internal suspend fun scanArcs(
 ): List<ArcHint> {
     val finder = ArcFinder()
     val sampler = MaskSampler(color)
-    decodeSamples(video, start, end, ArcFinder.STEP_MS, report) { target, ms, image, rotation ->
+    val decoded = decodeSamples(video, start, end, ArcFinder.STEP_MS, report) { target, ms, image, rotation ->
         sampler.sample(finder, target, ms, image, rotation)
     }
+    check(decoded >= 5)
     return finder.results()
 }
 
@@ -33,11 +35,11 @@ internal data class RimTarget(val x: Float, val y: Float, val width: Float)
 
 internal suspend fun scanRim(
     video: File, start: Int, end: Int, rim: RimTarget, report: (Float) -> Unit,
-): List<Int> {
+): RimScan {
     val finder = RimMotion()
     val grid = IntArray(32 * 48)
     var dimensions: Pair<Int, Int>? = null
-    decodeSamples(video, start, end, 100, report) { _, ms, image, rotation ->
+    decodeSamples(video, start, end, 100, report) { target, ms, image, rotation ->
         require(image.format == ImageFormat.YUV_420_888)
         val crop = image.cropRect
         val w = crop.width()
@@ -55,9 +57,9 @@ internal suspend fun scanRim(
             val v = when (rotation) { 90 -> h - 1 - x; 180 -> h - 1 - y; 270 -> x; else -> y }
             grid[i] = luma[crop.left + u.coerceIn(0, w - 1), crop.top + v.coerceIn(0, h - 1)]
         }
-        finder.sample(ms, grid)
+        finder.sample(ms, grid, requestedMs = target)
     }
-    return finder.results()
+    return finder.report(expectedSamples = (end - start + 99) / 100)
 }
 
 private suspend fun decodeSamples(
@@ -132,7 +134,7 @@ private suspend fun decodeSamples(
     } finally {
         extractor.release()
     }
-    check(decoded >= 5)
+    decoded
 }
 
 private class Channel(plane: Image.Plane) {
