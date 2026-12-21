@@ -68,3 +68,32 @@ The replay test now uses the measured duration and checks each seek.
 ```sh
 adb shell am instrument -w -e syntheticCamera true -e syntheticDrill true dev.helto.test/androidx.test.runner.AndroidJUnitRunner
 ```
+
+## 2026-12-21 · Android 0.7 · Guided rim motion
+
+Two public close-ups, with no people in the frame, were imported through the
+gallery on the HELTO_Review Android emulator. Both files used their original AVC
+video stream with audio removed. No footage is included in this repository.
+See the [Pexels license](https://www.pexels.com/license/). The operator marked
+the rim on the first frame. The detector sampled three bands around the mark.
+Tapping a suggestion paused the original at the times below. No shot events
+were recorded.
+
+| Source | Input and interval | Observation |
+| --- | --- | --- |
+| [olia danilevich, outdoor hoop](https://www.pexels.com/video/low-angle-shot-of-a-basketball-hoop-4964838/) | 720 × 1280, 25 fps, 0–7.24 s | The 0.6 orange arc scan returned no suggestion. After development on this clip, 0.7 guided review suggested 2.720 s. The ball was in the hoop. |
+| [Philippe Gerber, slow motion](https://www.pexels.com/video/basketball-falling-through-a-hoop-in-slow-motion-12787247/) | 1280 × 720, 60 fps, 0–10 s of an 11.334 s clip | On the same 0.7 build the marked center region yielded one suggestion at 6.600 s. The ball was in the net. |
+
+The first clip helped tune the detector, so only the second was independent
+of development. Each scan returned one review point. Neither clip contains
+a miss, a player, a contested shot or a complete possession. A standing
+camera with the hoop clearly visible is required. Tumbling objects, hands,
+the net and abrupt camera movement can all trigger activity. These examples
+establish no precision, recall, latency or full-game coverage estimate.
+Neither a downward crossing nor an arc identifies a successful shot.
+
+The initial red run lacked `RimMotion`. A second red case reproduced a failure
+under gradual lighting change and net movement. Comparing consecutive frames
+with separate background estimates for each band fixed that case. From the
+repository root, `./gradlew :core:test --tests '*RimMotionTest' :app:android:assembleDebug --offline`
+passed all four focused checks and assembled the debug APK.

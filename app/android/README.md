@@ -80,6 +80,20 @@ no footage. Real-game accuracy and phone latency are unmeasured. The
 [earlier results](../../doc/test/validation.md#orange-ball-arc-experiment)
 apply only to v1.
 
+### Find motion when the top of a shot is outside the frame
+
+In 0.7 choose **Mark rim** in **Ball arcs**. Use a clear, fixed view. Tap the
+center of the hoop, adjust the line to span the rim and choose **Use rim**.
+**Scan** looks for downward motion through three bands around the mark.
+Select a **Motion** time and inspect the original. Use **Move rim** to change
+the mark or **Ball arcs** to return to color tracking.
+
+The local [motion detector](../../core/src/main/kotlin/dev/helto/core/RimMotion.kt)
+samples brightness at 100 ms intervals, subtracts recent movement in each
+band and looks for a crossing in order. It cannot tell a ball from a hand,
+a moving net or another object. A pan or zoom can invalidate the mark.
+A suggested time does not add a shot, classify a result or award points.
+
 ## Experimental live point tracking
 
 In preview or during recording, tap a distinct detail such as a corner of a

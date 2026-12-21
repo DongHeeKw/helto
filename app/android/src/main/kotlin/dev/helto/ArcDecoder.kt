@@ -10,6 +10,7 @@ import android.os.SystemClock
 import dev.helto.core.ArcFinder
 import dev.helto.core.ArcHint
 import dev.helto.core.BallColor
+import dev.helto.core.RimMotion
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -19,11 +20,52 @@ import kotlinx.coroutines.withContext
 // which destroys the curvature of the five-point track.
 internal suspend fun scanArcs(
     video: File, start: Int, end: Int, color: BallColor = BallColor.Orange, report: (Float) -> Unit,
-): List<ArcHint> = withContext(Dispatchers.IO) {
-    require(start >= 0 && end - start in 1..10_000)
-    val extractor = MediaExtractor()
+): List<ArcHint> {
     val finder = ArcFinder()
     val sampler = MaskSampler(color)
+    decodeSamples(video, start, end, ArcFinder.STEP_MS, report) { target, ms, image, rotation ->
+        sampler.sample(finder, target, ms, image, rotation)
+    }
+    return finder.results()
+}
+
+internal data class RimTarget(val x: Float, val y: Float, val width: Float)
+
+internal suspend fun scanRim(
+    video: File, start: Int, end: Int, rim: RimTarget, report: (Float) -> Unit,
+): List<Int> {
+    val finder = RimMotion()
+    val grid = IntArray(32 * 48)
+    var dimensions: Pair<Int, Int>? = null
+    decodeSamples(video, start, end, 100, report) { _, ms, image, rotation ->
+        require(image.format == ImageFormat.YUV_420_888)
+        val crop = image.cropRect
+        val w = crop.width()
+        val h = crop.height()
+        val size = w to h
+        check(dimensions == null || dimensions == size)
+        dimensions = size
+        val luma = Channel(image.planes[0])
+        val rotated = rotation == 90 || rotation == 270
+        val step = minOf(w, h) * rim.width / 32
+        for (i in grid.indices) {
+            val x = (rim.x * (if (rotated) h else w) + (i % 32 - 15.5f) * step).toInt()
+            val y = (rim.y * (if (rotated) w else h) + (i / 32 - 23.5f) * step).toInt()
+            val u = when (rotation) { 90 -> y; 180 -> w - 1 - x; 270 -> w - 1 - y; else -> x }
+            val v = when (rotation) { 90 -> h - 1 - x; 180 -> h - 1 - y; 270 -> x; else -> y }
+            grid[i] = luma[crop.left + u.coerceIn(0, w - 1), crop.top + v.coerceIn(0, h - 1)]
+        }
+        finder.sample(ms, grid)
+    }
+    return finder.results()
+}
+
+private suspend fun decodeSamples(
+    video: File, start: Int, end: Int, step: Int, report: (Float) -> Unit,
+    sample: (Int, Int, Image, Int) -> Unit,
+) = withContext(Dispatchers.IO) {
+    require(start >= 0 && end - start in 1..10_000)
+    val extractor = MediaExtractor()
     var decoded = 0
     try {
         extractor.setDataSource(video.path)
@@ -66,14 +108,14 @@ internal suspend fun scanArcs(
                 try {
                     if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
                         val ms = (info.presentationTimeUs - origin) / 1000L
-                        while (target < end && ms - target > 100) target += ArcFinder.STEP_MS
+                        while (target < end && ms - target > step / 2) target += step
                         if (target < end && ms in target until end.toLong()) {
                             requireNotNull(decoder.getOutputImage(output)).use {
-                                sampler.sample(finder, target.toInt(), ms.toInt(), it, rotation)
+                                sample(target.toInt(), ms.toInt(), it, rotation)
                             }
                             decoded++
                             sampled = true
-                            target += ArcFinder.STEP_MS
+                            target += step
                         }
                     }
                 } finally {
@@ -91,7 +133,6 @@ internal suspend fun scanArcs(
         extractor.release()
     }
     check(decoded >= 5)
-    finder.results()
 }
 
 private class Channel(plane: Image.Plane) {

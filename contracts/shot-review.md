@@ -93,3 +93,16 @@ review ends. No frame, color or model score is written to the journal.
 At most six candidate regions enter each step. Discard crowded windows that
 exceed the search budget or lack a clearly better trajectory. The output
 remains a seek suggestion requiring human review.
+
+### Guided rim motion v1
+
+For a stationary camera the reviewer can mark the center of the rim in a
+paused clip. A scan samples the same area every 100 ms on the original video,
+compares brightness to the previous sample, removes recent background activity
+per band and searches for motion
+above, across and below the mark in that order. Use the real presentation
+timestamp of the center observation. Reset on a gap, geometry change or
+widespread scene change. A rim motion hint is separate from an arc hint.
+It carries no ball identification, make/miss, point value or player data.
+No interpolation or journal writes. Discard the small reference grid after
+the scan and clear the marker and suggestions on leaving review.

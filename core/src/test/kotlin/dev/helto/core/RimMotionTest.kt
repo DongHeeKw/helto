@@ -1,0 +1,53 @@
+package dev.helto.core
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class RimMotionTest {
+    private fun sample(vararg positions: Int): List<Int> {
+        val finder = RimMotion()
+        positions.forEachIndexed { n, y ->
+            val frame = IntArray(32 * 48) { i ->
+                val dx = i % 32 - 16
+                val dy = i / 32 - y
+                if (y == 99 || dx*dx + dy*dy <= 36) 180 else 50
+            }
+            finder.sample(n * 100, frame)
+        }
+        return finder.results()
+    }
+
+    @Test fun oneDownwardCrossingReturnsTheMiddleObservation() {
+        assertEquals(listOf(200), sample(-20, 10, 24, 38, -20))
+    }
+
+    @Test fun upwardMotionCutsAndStationaryObjectsDoNotCount() {
+        assertTrue(sample(-20, 38, 24, 10, -20).isEmpty())
+        assertTrue(sample(-20, 10, 99, 38).isEmpty())
+        assertTrue(sample(-20, 24, 24, 24).isEmpty())
+    }
+
+    @Test fun netMotionAndLightingDriftDoNotHideAPassingObject() {
+        val finder = RimMotion()
+        for (n in 0..15) {
+            val row = when (n) { 10 -> 8; 11 -> 24; 12 -> 40; else -> -30 }
+            finder.sample(100 * n, IntArray(1536) { i ->
+                val dx = i % 32 - 16
+                val dy = i / 32 - row
+                if (dx*dx + dy*dy <= 36) 220
+                else if (i / 32 >= 32 && i % 32 < 5 && n % 2 == 0) 150
+                else 30 + 2 * n
+            })
+        }
+        assertEquals(listOf(1100), finder.results())
+    }
+
+    @Test fun gapsBreakACrossing() {
+        val finder = RimMotion()
+        finder.sample(0, IntArray(1536))
+        for ((i, time) in listOf(100, 500, 600).withIndex()) {
+            finder.sample(time, IntArray(1536) { if (it / 512 == i && it % 32 in 10..21) 190 else 0 })
+        }
+        assertTrue(finder.results().isEmpty())
+    }
+}

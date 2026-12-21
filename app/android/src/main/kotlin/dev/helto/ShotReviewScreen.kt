@@ -164,7 +164,7 @@ internal fun ClipScreen(clip: Clip, close: () -> Unit, delete: () -> Unit) {
                 Text(if (review?.active?.any { it.positionMs == position } == true) "Edit shot" else "+ Log shot")
             }
         }
-        ArcPanel(clip, position, duration, ready, ::pause) { peak ->
+        ArcPanel(clip, position, duration, ready, ::pause, { selectedPeak = null; seek(it) }) { peak ->
             selectedPeak = peak
             if (peak != null) seek(peak.positionMs)
         }

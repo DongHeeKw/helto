@@ -65,8 +65,10 @@ private fun Bitmap.pick(x: Float, y: Float): Pick {
 @Composable
 internal fun BallColorPicker(
     clip: Clip, ms: Int, dismiss: () -> Unit, accept: (BallColor) -> Unit,
+    markRim: ((RimTarget) -> Unit)? = null,
 ) {
     var frame by remember(clip, ms) { mutableStateOf<Bitmap?>(null) }
+    var width by remember { mutableFloatStateOf(.46f) }
     var loaded by remember(clip, ms) { mutableStateOf(false) }
     var selected by remember(clip, ms) { mutableStateOf<Pick?>(null) }
     LaunchedEffect(clip, ms) {
@@ -76,8 +78,9 @@ internal fun BallColorPicker(
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxWidth(.96f).fillMaxHeight(.9f), shape = ButtonShape) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Sample ball color", style = MaterialTheme.typography.titleLarge)
-                Text("Tap the ball away from seams and glare. The color lasts for this review.",
+                Text(if (markRim == null) "Sample ball color" else "Mark the rim", style = MaterialTheme.typography.titleLarge)
+                Text(if (markRim == null) "Tap the ball away from seams and glare. The color lasts for this review."
+                    else "Tap the center of the hoop. Adjust the line to span the rim. Keep the camera still.",
                     style = MaterialTheme.typography.bodySmall)
                 Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black), contentAlignment = Alignment.Center) {
                     val bitmap = frame
@@ -91,7 +94,9 @@ internal fun BallColorPicker(
                                     val scale = minOf(size.width.toFloat() / bitmap.width, size.height.toFloat() / bitmap.height)
                                     val x = (point.x - size.width / 2f) / (bitmap.width * scale) + .5f
                                     val y = (point.y - size.height / 2f) / (bitmap.height * scale) + .5f
-                                    if (x >= 0 && x < 1 && y >= 0 && y < 1) selected = bitmap.pick(x, y)
+                                    if (x >= 0 && x < 1 && y >= 0 && y < 1) {
+                                        selected = if (markRim == null) bitmap.pick(x, y) else Pick(x, y, null)
+                                    }
                                 }
                             })
                         selected?.let { mark ->
@@ -99,14 +104,35 @@ internal fun BallColorPicker(
                                 val scale = minOf(size.width / bitmap.width, size.height / bitmap.height)
                                 val center = Offset(size.width / 2 + (mark.x - .5f) * bitmap.width * scale,
                                     size.height / 2 + (mark.y - .5f) * bitmap.height * scale)
-                                drawCircle(Color.Black, 16.dp.toPx(), center, style = Stroke(4.dp.toPx()))
-                                drawCircle(Color.White, 16.dp.toPx(), center, style = Stroke(2.dp.toPx()))
+                                if (markRim == null) {
+                                    drawCircle(Color.Black, 16.dp.toPx(), center, style = Stroke(4.dp.toPx()))
+                                    drawCircle(Color.White, 16.dp.toPx(), center, style = Stroke(2.dp.toPx()))
+                                } else {
+                                    val radius = minOf(bitmap.width, bitmap.height) * scale * width / 2
+                                    val horizontal = Offset(radius, 0f)
+                                    drawRect(Lime.copy(alpha = .15f), center - Offset(radius, 1.5f * radius),
+                                        androidx.compose.ui.geometry.Size(radius * 2, radius * 3))
+                                    drawLine(Color.Black, center - horizontal, center + horizontal, 5.dp.toPx())
+                                    drawLine(Lime, center - horizontal, center + horizontal, 2.dp.toPx())
+                                    drawCircle(Lime, 5.dp.toPx(), center)
+                                }
                             }
                         }
                     }
                 }
                 val color = selected?.color
-                if (selected != null && color == null) {
+                val point = selected
+                val image = frame
+                val fits = if (point == null || image == null) false else {
+                    val side = width * minOf(image.width, image.height)
+                    minOf(point.x, 1 - point.x) * image.width >= side / 2 &&
+                        minOf(point.y, 1 - point.y) * image.height >= .75f * side
+                }
+                if (markRim != null) {
+                    Text(if (point == null || fits) "Rim width" else "Move the mark inward or reduce the width.",
+                        style = MaterialTheme.typography.bodySmall)
+                    Slider(value = width, onValueChange = { width = it }, valueRange = 0.06f..0.72f)
+                } else if (selected != null && color == null) {
                     Text("Color is too faint or mixed. Tap a more colorful part of the ball.",
                         style = MaterialTheme.typography.bodySmall)
                 }
@@ -114,7 +140,9 @@ internal fun BallColorPicker(
                     if (color != null) Box(Modifier.size(28.dp).background(Color(color.rgb or 0xff000000.toInt()), CircleShape))
                     Spacer(Modifier.weight(1f))
                     TextButton(dismiss) { Text("Cancel") }
-                    Button({ color?.let(accept) }, enabled = color != null) { Text("Use color") }
+                    if (markRim != null) {
+                        Button({ point?.let { markRim(RimTarget(it.x, it.y, width)) } }, enabled = fits) { Text("Use rim") }
+                    } else Button({ color?.let(accept) }, enabled = color != null) { Text("Use color") }
                 }
             }
         }

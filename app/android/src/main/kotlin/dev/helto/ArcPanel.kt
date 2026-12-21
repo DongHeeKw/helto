@@ -32,27 +32,37 @@ private fun shortTime(ms: Int) = String.format(Locale.ROOT, "%02d:%02d.%d", ms /
 
 @Composable
 internal fun ArcPanel(
-    clip: Clip, position: Int, duration: Int, ready: Boolean, pause: () -> Unit, select: (ArcHint?) -> Unit,
+    clip: Clip, position: Int, duration: Int, ready: Boolean, pause: () -> Unit, seekMotion: (Int) -> Unit, select: (ArcHint?) -> Unit,
 ) {
     if (duration < 1000) return
     val scope = rememberCoroutineScope()
     var job by remember(clip) { mutableStateOf<Job?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var hints by remember(clip) { mutableStateOf<List<ArcHint>?>(null) }
+    var rim by remember(clip) { mutableStateOf<RimTarget?>(null) }
+    var marking by remember(clip) { mutableStateOf(false) }
+    var crossings by remember(clip) { mutableStateOf<List<Int>?>(null) }
     var failed by remember { mutableStateOf(false) }
     var color by remember(clip) { mutableStateOf(BallColor.Orange) }
     var sampleTime by remember(clip) { mutableStateOf<Int?>(null) }
     fun changeColor(next: BallColor) {
         select(null)
         hints = null
+        crossings = null
+        rim = null
         failed = false
         sampleTime = null
         color = next
     }
-    sampleTime?.let { BallColorPicker(clip, it, { sampleTime = null }, ::changeColor) }
+    sampleTime?.let { time ->
+        BallColorPicker(clip, time, { sampleTime = null }, ::changeColor, if (!marking) null else { target ->
+            changeColor(color)
+            rim = target
+        })
+    }
     var scanStart by remember { mutableIntStateOf(0) }
     val nextStart = (position - INTERVAL / 2).coerceIn(0, maxOf(0, duration - INTERVAL))
-    val start = if (job != null || hints != null || failed) scanStart else nextStart
+    val start = if (job != null || hints != null || crossings != null || failed) scanStart else nextStart
     val end = start + minOf(INTERVAL, duration - start)
     LifecycleStartEffect(clip) { onStopOrDispose { job?.cancel() } }
     Column(Modifier.fillMaxWidth().background(Color(0xff25242a), ButtonShape).padding(14.dp),
@@ -66,15 +76,16 @@ internal fun ArcPanel(
                 drawCircle(Orange, 4.dp.toPx(), Offset(size.width * .55f, size.height * .23f))
             }
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                Text("Ball arcs", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Text(if (rim == null) "Ball arcs" else "Rim motion", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                 Text(shortTime(start) + " – " + shortTime(end), color = Muted, fontSize = 12.sp)
             }
             FilledTonalButton(onClick = {
                 if (job != null) {
                     job?.cancel()
-                } else if (hints != null || failed) {
+                } else if (hints != null || crossings != null || failed) {
                     select(null)
                     hints = null
+                    crossings = null
                     failed = false
                 } else {
                     pause()
@@ -82,7 +93,9 @@ internal fun ArcPanel(
                     progress = 0f
                     job = scope.launch {
                         try {
-                            hints = scanArcs(clip.video, nextStart, end, color) { progress = it }
+                            val target = rim
+                            if (target == null) hints = scanArcs(clip.video, nextStart, end, color) { progress = it }
+                            else crossings = scanRim(clip.video, nextStart, end, target) { progress = it }
                         } catch (cancel: CancellationException) {
                             throw cancel
                         } catch (_: Exception) {
@@ -96,7 +109,7 @@ internal fun ArcPanel(
                 colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xff473427), contentColor = Orange)) {
                 Text(when {
                     job != null -> "Stop"
-                    hints != null || failed -> "Clear"
+                    hints != null || crossings != null || failed -> "Clear"
                     else -> "Scan"
                 })
             }
@@ -105,15 +118,19 @@ internal fun ArcPanel(
         val items = hints
         Text(when {
             failed -> "This segment couldn’t be read. You can still review it manually."
+            job != null && rim != null -> "Looking for downward motion at the rim…"
             job != null -> "Following possible ball paths on this device…"
+            crossings?.isEmpty() == true -> "No clear crossing. Check the rim mark and start with the hoop clear."
+            crossings != null -> "Tap a time to review downward motion. Check the result yourself."
+            rim != null -> "Start with the hoop clear. Motion near the rim can also come from players or the net."
             items == null && color === BallColor.Orange -> "Scan for an orange ball, or pause on the ball to sample its color."
             items == null -> "Scan with the sampled color. Only confirmed shots count."
-            items.isEmpty() -> "No clear arcs found. Review the video manually."
+            items.isEmpty() -> "No clear arcs. For a fixed camera, mark the rim to find downward motion."
             else -> "Tap a time to inspect the estimated path. Only confirmed shots count."
         }, color = Muted, style = MaterialTheme.typography.bodySmall)
         if (job == null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton({ pause(); sampleTime = position }, enabled = ready) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                if (rim == null) TextButton({ pause(); marking = false; sampleTime = position }, enabled = ready) {
                     Canvas(Modifier.size(18.dp)) {
                         drawCircle(Color(color.rgb or 0xff000000.toInt()))
                         drawCircle(Color.White.copy(alpha = .5f), style = Stroke(1.dp.toPx()))
@@ -121,7 +138,17 @@ internal fun ArcPanel(
                     Spacer(Modifier.width(8.dp))
                     Text(if (color === BallColor.Orange) "Sample ball color" else "Resample")
                 }
-                if (color !== BallColor.Orange) TextButton({ changeColor(BallColor.Orange) }) { Text("Reset") }
+                TextButton({ pause(); marking = true; sampleTime = position }, enabled = ready) {
+                    Text(if (rim == null) "Mark rim" else "Move rim")
+                }
+                if (rim != null) TextButton({ changeColor(color) }) { Text("Ball arcs") }
+                else if (color !== BallColor.Orange) TextButton({ changeColor(BallColor.Orange) }) { Text("Reset") }
+            }
+        }
+        if (!crossings.isNullOrEmpty()) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (ms in crossings.orEmpty()) FilterChip(selected = position == ms,
+                    onClick = { seekMotion(ms) }, enabled = ready, label = { Text("Motion · " + shortTime(ms)) })
             }
         }
         if (!items.isNullOrEmpty()) {
