@@ -13,6 +13,7 @@ HELTO는 현실의 스포츠 경험을 데이터, 리플레이, 선택적 AI 피
 - JDK 17과 Android SDK 35 환경에서 저장소 루트의 `./gradlew :core:test :app:android:assembleDebug`로 테스트와 빌드를 실행한다. 디버그 APK는 `app/android/build/outputs/apk/debug/android-debug.apk`에 생성된다.
 
 ## 문서
+- [에이전트 협업 · 알려진 한계와 다음 작업](doc/development/agent-handoff.md)
 - [연속 Codex 프로젝트 실행기](doc/development/codex-auto-run.md)
 - [전체 대화 및 결정 이력](doc/vision/conversation.md)
 - [브랜드](doc/brand/brand.md)

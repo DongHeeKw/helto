@@ -1,5 +1,7 @@
 # Repository Guidelines
 
+Read the [agent handoff](doc/development/agent-handoff.md) for current weaknesses, code ownership suggestions and validation evidence.
+
 ## Project Scope and Structure
 
 HELTO aims to turn sports footage into evidence-based statistics, replay, and optional coaching, starting with basketball. Read the [decision history](doc/vision/conversation.md), [architecture](doc/architecture/software-architecture.md), [capture ADR](doc/architecture/ADR-0001-native-mobile-capture.md), and [validation roadmap](doc/test/validation.md) before implementation.
@@ -15,7 +17,7 @@ M0 contains design documents in `doc/` and [visual assets](image/README.md) in `
 
 ## Testing and Validation
 
-No app build, test runner, or linter is configured. Write a failing test, implement, then refactor. Name tests by behavior, e.g. `recordingSurvivesInferenceFailure`. Cover permissions, lifecycle interruptions, and contract parity. Split golden videos by match, team, and venue. Report coverage and rejections. Reliable 60-minute recording and ≥95% supported-shot precision and recall are proposed targets.
+Use the Gradle wrapper for Kotlin unit tests, Android builds and lint. See the [Android guide](app/android/README.md). Write a failing test, implement, then refactor. Name tests by behavior, e.g. `recordingSurvivesInferenceFailure`. Cover permissions, lifecycle interruptions, and contract parity. Split golden videos by match, team, and venue. Report coverage and rejections. Reliable 60-minute recording and ≥95% supported-shot precision and recall are proposed targets.
 
 ## Documentation and Style
 
