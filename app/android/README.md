@@ -90,8 +90,9 @@ the mark or **Ball arcs** to return to color tracking.
 
 **Continuous four-frame windows** shows how many groups of four consecutive
 samples the scan could examine. A gap or scene change can interrupt a group.
-If coverage is incomplete, review the original as well. Even complete coverage
-does not guarantee the ball was visible or identify a successful shot.
+When the scan has gaps, tap a range under **Check interrupted sections**
+to pause at its start. The range includes context on both sides of the gap.
+Complete coverage cannot guarantee ball visibility or identify a successful shot.
 
 The local [motion detector](../../core/src/main/kotlin/dev/helto/core/RimMotion.kt)
 samples brightness at 100 ms intervals, subtracts recent movement in each

@@ -112,3 +112,18 @@ core tests and built the Android debug app. The new cases cover quiet footage,
 a truncated tail, a missing requested slot even when actual frame times are
 close, and recovery after a cut. A usable window is a measure of continuity.
 It cannot establish visibility or shot recognition accuracy.
+
+### Jump to interrupted sections
+
+Two additional tests initially failed to compile without the start offset
+and review ranges. Repeating the same command passed all 37 core tests and
+built the debug APK. The tests cover merging overlapping windows, keeping
+separate gaps at the beginning and end, and preserving a nonzero offset.
+
+On the Android 15 emulator the second real close-up above returned 97/97
+continuous windows and a cue at 6.600 s. For a separate timing check, a
+four-second synthetic MP4 jumped from a frame at 1.250 s to one at 2.100 s.
+After marking the rim, the scan reported 26/37 continuous windows and one
+review range from 1.0 to 2.3 s. Tapping that range paused the original at
+1.000 s. No event was logged. The range includes context around the gap.
+This checks timing and navigation only.

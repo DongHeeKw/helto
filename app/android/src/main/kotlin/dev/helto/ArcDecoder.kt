@@ -36,10 +36,10 @@ internal data class RimTarget(val x: Float, val y: Float, val width: Float)
 internal suspend fun scanRim(
     video: File, start: Int, end: Int, rim: RimTarget, report: (Float) -> Unit,
 ): RimScan {
-    val finder = RimMotion()
+    val finder = RimMotion(startMs = start)
     val grid = IntArray(32 * 48)
     var dimensions: Pair<Int, Int>? = null
-    decodeSamples(video, start, end, 100, report) { target, ms, image, rotation ->
+    decodeSamples(video, start, end, RimMotion.STEP_MS, report) { target, ms, image, rotation ->
         require(image.format == ImageFormat.YUV_420_888)
         val crop = image.cropRect
         val w = crop.width()
@@ -59,7 +59,7 @@ internal suspend fun scanRim(
         }
         finder.sample(ms, grid, requestedMs = target)
     }
-    return finder.report(expectedSamples = (end - start + 99) / 100)
+    return finder.report(expectedSamples = 1 + (end - start - 1) / RimMotion.STEP_MS)
 }
 
 private suspend fun decodeSamples(

@@ -33,7 +33,7 @@ private fun shortTime(ms: Int) = String.format(Locale.ROOT, "%02d:%02d.%d", ms /
 
 @Composable
 internal fun ArcPanel(
-    clip: Clip, position: Int, duration: Int, ready: Boolean, pause: () -> Unit, seekMotion: (Int) -> Unit, select: (ArcHint?) -> Unit,
+    clip: Clip, position: Int, duration: Int, ready: Boolean, pause: () -> Unit, seekReview: (Int) -> Unit, select: (ArcHint?) -> Unit,
 ) {
     if (duration < 1000) return
     val scope = rememberCoroutineScope()
@@ -124,7 +124,7 @@ internal fun ArcPanel(
             job != null && rim != null -> "Looking for downward motion at the rim…"
             job != null -> "Following possible ball paths on this device…"
             result != null && result.totalWindows == 0 -> "This segment is too short. Choose a longer one."
-            result != null && result.usableWindows == 0 -> "No continuous frames to review. Try another segment."
+            result != null && result.usableWindows == 0 -> "No continuous frames. Tap the range to check the original."
             crossings?.isEmpty() == true && result.usableWindows < result.totalWindows ->
                 "No clear crossing in the readable parts. Review the gaps manually."
             crossings?.isEmpty() == true -> "No clear crossing. Check the rim mark and start with the hoop clear."
@@ -160,7 +160,21 @@ internal fun ArcPanel(
         if (!crossings.isNullOrEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (ms in crossings.orEmpty()) FilterChip(selected = position == ms,
-                    onClick = { seekMotion(ms) }, enabled = ready, label = { Text("Motion · " + shortTime(ms)) })
+                    onClick = { seekReview(ms) }, enabled = ready, label = { Text("Motion · " + shortTime(ms)) })
+            }
+        }
+        if (result != null && result.reviewRanges.isNotEmpty()) {
+            Text("Check interrupted sections", style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (range in result.reviewRanges) {
+                    FilterChip(
+                        selected = position in range,
+                        onClick = { seekReview(range.first) },
+                        enabled = ready,
+                        modifier = Modifier.testTag("rim-gap-" + range.first),
+                        label = { Text(shortTime(range.first) + " – " + shortTime(range.last)) },
+                    )
+                }
             }
         }
         if (!items.isNullOrEmpty()) {

@@ -84,4 +84,24 @@ class RimMotionTest {
         assertEquals(2, scan.usableWindows)
         assertEquals(6, scan.totalWindows)
     }
+
+    @Test fun overlappingGapsYieldOneReviewRangeAtThePlaybackOffset() {
+        val finder = RimMotion(startMs = 8_050)
+        for (slot in 0..11) {
+            if (slot == 5) continue
+            val target = 8_050 + slot * 100
+            finder.sample(target + 12, IntArray(1536), requestedMs = target)
+        }
+        val result = finder.report(12)
+        assertEquals(5, result.usableWindows)
+        assertEquals(listOf(8_250..8_850), result.reviewRanges)
+        assertTrue(result.positions.isEmpty())
+    }
+
+    @Test fun leadingAndTrailingLossStaySeparateAndWithinTheClip() {
+        val finder = RimMotion(startMs = 1000)
+        for (ms in 1200..1900 step 100) finder.sample(ms, IntArray(1536), requestedMs = ms)
+        assertEquals(listOf(1000..1400, 1700..2100), finder.report(12).reviewRanges)
+        assertTrue(RimMotion().report(3).reviewRanges.isEmpty())
+    }
 }

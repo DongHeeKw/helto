@@ -120,3 +120,9 @@ possible windows the ratio is undefined because the segment is too short.
 Show partial or absent coverage separately from a complete scan with no
 motion cue. This describes input continuity only. It does not measure
 visibility, accuracy or the number of shots. Keep the counts in memory.
+
+For manual review, group overlapping unusable windows into ranges from
+the first requested sample through the last requested sample in the group.
+These bounds include context on either side of a gap. A tap seeks to the
+start of the range and remains separate from verified events. Use absolute
+playback offsets, including for a scan that starts partway through a clip.
