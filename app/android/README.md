@@ -82,9 +82,13 @@ apply only to v1.
 
 ### Find motion when the top of a shot is outside the frame
 
-In 0.7 choose **Mark rim** in **Ball arcs**. Use a clear, fixed view. Tap the
+In 0.8 choose **Mark rim** in **Ball arcs**. Use a clear, fixed view. Tap the
 center of the hoop, adjust the line to span the rim and choose **Use rim**.
-**Scan** looks for downward motion through three bands around the mark.
+**Scan** looks forward up to ten seconds from the marked frame for downward
+motion through three bands around the mark. Mark the hoop before the shot.
+If a large change affects much of the image, the app stops using the old
+mark. Tap **View changed** to inspect the new angle and **Move rim** to
+start a new scan. A gradual pan can still escape detection.
 Select a **Motion** time and inspect the original. Use **Move rim** to change
 the mark or **Ball arcs** to return to color tracking.
 

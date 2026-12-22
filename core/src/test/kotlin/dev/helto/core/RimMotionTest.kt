@@ -104,4 +104,39 @@ class RimMotionTest {
         assertEquals(listOf(1000..1400, 1700..2100), finder.report(12).reviewRanges)
         assertTrue(RimMotion().report(3).reviewRanges.isEmpty())
     }
+
+    @Test fun aNewCameraAngleInvalidatesTheMarkAndPreservesEarlierCues() {
+        val scan = RimMotion(startMs = 3000)
+        val view = IntArray(16 * 12) { it % 2 * 170 }
+        for (slot in 0..9) {
+            if (slot == 5) view.indices.forEach { view[it] = 170 - view[it] }
+            val patch = IntArray(1536) { if (it / 512 == slot % 5 - 1 && it % 32 in 8..22) 120 else 0 }
+            scan.sample(3010 + slot * 100, patch, scene = view)
+        }
+        val report = scan.report(10)
+        assertEquals(3510, report.viewChangeMs)
+        assertEquals(listOf(3210), report.positions)
+        assertEquals(2, report.usableWindows)
+        assertEquals(7, report.totalWindows)
+    }
+
+    @Test fun localizedMovementAndUniformExposureChangesKeepTheMark() {
+        val scan = RimMotion()
+        val view = IntArray(192) { it % 120 }
+        scan.sample(0, IntArray(1536), scene = view)
+        for (slot in 1..5) {
+            scan.sample(slot * 100, IntArray(1536), scene = IntArray(192) {
+                if (it < 40) 210 else view[it] + 45
+            })
+        }
+        assertNull(scan.report(6).viewChangeMs)
+        assertEquals(3, scan.report(6).usableWindows)
+    }
+
+    @Test fun aTimeGapCannotHideAChangedView() {
+        val scan = RimMotion()
+        scan.sample(0, IntArray(1536), scene = IntArray(192) { it % 2 * 180 })
+        scan.sample(900, IntArray(1536), requestedMs = 900, scene = IntArray(192) { 180 - it % 2 * 180 })
+        assertEquals(900, scan.report(10).viewChangeMs)
+    }
 }

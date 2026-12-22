@@ -38,6 +38,7 @@ internal suspend fun scanRim(
 ): RimScan {
     val finder = RimMotion(startMs = start)
     val grid = IntArray(32 * 48)
+    val scene = IntArray(16 * 12)
     var dimensions: Pair<Int, Int>? = null
     decodeSamples(video, start, end, RimMotion.STEP_MS, report) { target, ms, image, rotation ->
         require(image.format == ImageFormat.YUV_420_888)
@@ -57,7 +58,14 @@ internal suspend fun scanRim(
             val v = when (rotation) { 90 -> h - 1 - x; 180 -> h - 1 - y; 270 -> x; else -> y }
             grid[i] = luma[crop.left + u.coerceIn(0, w - 1), crop.top + v.coerceIn(0, h - 1)]
         }
-        finder.sample(ms, grid, requestedMs = target)
+        // Sample the full cropped frame in sensor order. The rotation is
+        // constant within a track and does not affect the change test.
+        for (i in scene.indices) {
+            val u = (2 * (i % 16) + 1) * w / 32
+            val v = (2 * (i / 16) + 1) * h / 24
+            scene[i] = luma[crop.left + u, crop.top + v]
+        }
+        finder.sample(ms, grid, requestedMs = target, scene = scene)
     }
     return finder.report(expectedSamples = 1 + (end - start - 1) / RimMotion.STEP_MS)
 }

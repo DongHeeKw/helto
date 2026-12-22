@@ -127,3 +127,34 @@ After marking the rim, the scan reported 26/37 continuous windows and one
 review range from 1.0 to 2.3 s. Tapping that range paused the original at
 1.000 s. No event was logged. The range includes context around the gap.
 This checks timing and navigation only.
+
+## 2026-12-23 · H1 · Change of view
+
+Android 0.8 compares consecutive 16 × 12 luma grids covering the frame.
+After removing the average brightness shift, a difference of at least 32
+levels in 96 or more cells, including at least 18 in each of three or more
+quadrants, invalidates the mark. These are initial engineering thresholds.
+Rim motion alone cannot establish a camera cut.
+
+Three tests initially failed to compile without the scene input and change
+timestamp. From the repository root,
+`./gradlew :core:test :app:android:assembleDebug --offline` built the APK
+and passed 40 core tests. Cases cover local movement, exposure changes,
+earlier cues, a new angle after missing time and suppression of later cues.
+
+For a controlled edit on the Android 15 emulator, the two real close-ups
+credited above were joined locally. The first 7.5 seconds of the slow-motion
+view were followed by the center crop of the outdoor view. The result was
+640 × 360, 30 fps without audio. The rim was marked at the start. The first
+ten seconds yielded one earlier motion cue at 6.600 s, 72/97 continuous
+windows and a view change at 7.500 s. Selecting the change paused the
+original at 7.500 s on the second angle. No shot was logged. This single
+known edit reuses the same source footage and adds no independent game.
+
+No NBA broadcast was processed. The [NBA.com terms](https://www.nba.com/termsofuse)
+restrict commercial reuse without written permission. No appropriate license
+or participant consent was available. For a real game, obtain both before
+import, keep the video local, and separate edits, replays and live possessions
+in the reference annotations. Measure false stops and missed cuts alongside
+unreviewable time, missed shots and duplicate cues. Evaluate edited broadcast
+footage separately from fixed-camera recordings.

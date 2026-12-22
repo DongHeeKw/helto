@@ -126,3 +126,15 @@ the first requested sample through the last requested sample in the group.
 These bounds include context on either side of a gap. A tap seeks to the
 start of the range and remains separate from verified events. Use absolute
 playback offsets, including for a scan that starts partway through a clip.
+
+### Changes of view
+
+A rim mark belongs to the view where it was made. Scan forward from that
+frame for up to ten seconds. Compare a sparse 16 × 12 full-frame luminance
+grid across samples, including the first frame after a time gap. A large,
+spatially distributed change invalidates the mark for the rest of this scan.
+Keep earlier cues. Surface the first changed frame as a separate seek target
+and require a new mark to scan that view. Lost windows after the change
+remain in the coverage denominator. A change is not proof of a broadcast
+cut. Fast pans or occlusions can also invalidate the view. Local activity at
+the rim alone still resets the crossing detector without ending the scan.

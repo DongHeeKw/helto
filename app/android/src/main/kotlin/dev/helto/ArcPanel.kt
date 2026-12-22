@@ -41,6 +41,7 @@ internal fun ArcPanel(
     var progress by remember { mutableFloatStateOf(0f) }
     var hints by remember(clip) { mutableStateOf<List<ArcHint>?>(null) }
     var rim by remember(clip) { mutableStateOf<RimTarget?>(null) }
+    var markedAt by remember(clip) { mutableIntStateOf(0) }
     var marking by remember(clip) { mutableStateOf(false) }
     var rimScan by remember(clip) { mutableStateOf<RimScan?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -59,10 +60,11 @@ internal fun ArcPanel(
         BallColorPicker(clip, time, { sampleTime = null }, ::changeColor, if (!marking) null else { target ->
             changeColor(color)
             rim = target
+            markedAt = time
         })
     }
     var scanStart by remember { mutableIntStateOf(0) }
-    val nextStart = (position - INTERVAL / 2).coerceIn(0, maxOf(0, duration - INTERVAL))
+    val nextStart = if (rim != null) markedAt else (position - INTERVAL / 2).coerceIn(0, maxOf(0, duration - INTERVAL))
     val start = if (job != null || hints != null || rimScan != null || failed) scanStart else nextStart
     val end = start + minOf(INTERVAL, duration - start)
     LifecycleStartEffect(clip) { onStopOrDispose { job?.cancel() } }
@@ -106,7 +108,8 @@ internal fun ArcPanel(
                         }
                     }
                 }
-            }, modifier = Modifier.testTag("arc-scan"), enabled = ready || job != null,
+            }, modifier = Modifier.testTag("arc-scan"),
+                enabled = job != null || (ready && (rim == null || end - start > 300 || failed || rimScan != null)),
                 colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xff473427), contentColor = Orange)) {
                 Text(when {
                     job != null -> "Stop"
@@ -123,13 +126,15 @@ internal fun ArcPanel(
             failed -> "This segment couldn’t be read. You can still review it manually."
             job != null && rim != null -> "Looking for downward motion at the rim…"
             job != null -> "Following possible ball paths on this device…"
+            result?.viewChangeMs != null -> "The view changed. Check the new angle and mark the rim again before scanning it."
+            rim != null && end - start <= 300 -> "Move the rim mark to an earlier frame with the hoop clear."
             result != null && result.totalWindows == 0 -> "This segment is too short. Choose a longer one."
             result != null && result.usableWindows == 0 -> "No continuous frames. Tap the range to check the original."
             crossings?.isEmpty() == true && result.usableWindows < result.totalWindows ->
                 "No clear crossing in the readable parts. Review the gaps manually."
             crossings?.isEmpty() == true -> "No clear crossing. Check the rim mark and start with the hoop clear."
             result != null -> "Tap a time to review downward motion. Check the result yourself."
-            rim != null -> "Start with the hoop clear. Motion near the rim can also come from players or the net."
+            rim != null -> "Scan forward from the marked frame. Players or the net can trigger motion."
             items == null && color === BallColor.Orange -> "Scan for an orange ball, or pause on the ball to sample its color."
             items == null -> "Scan with the sampled color. Only confirmed shots count."
             items.isEmpty() -> "No clear arcs. For a fixed camera, mark the rim to find downward motion."
@@ -162,6 +167,11 @@ internal fun ArcPanel(
                 for (ms in crossings.orEmpty()) FilterChip(selected = position == ms,
                     onClick = { seekReview(ms) }, enabled = ready, label = { Text("Motion · " + shortTime(ms)) })
             }
+        }
+        result?.viewChangeMs?.let { ms ->
+            FilterChip(selected = position == ms, onClick = { seekReview(ms) }, enabled = ready,
+                modifier = Modifier.testTag("rim-view-change"),
+                label = { Text("View changed · " + shortTime(ms)) })
         }
         if (result != null && result.reviewRanges.isNotEmpty()) {
             Text("Check interrupted sections", style = MaterialTheme.typography.labelMedium)

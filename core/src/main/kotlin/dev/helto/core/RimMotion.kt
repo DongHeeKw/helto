@@ -8,11 +8,14 @@ data class RimScan(
     val usableWindows: Int,
     val totalWindows: Int,
     val reviewRanges: List<IntRange>,
+    val viewChangeMs: Int?,
 )
 
 /** Fixed-camera motion near a user-marked rim. No shot or outcome inference. */
 class RimMotion(private val startMs: Int = 0) {
     private var reference: IntArray? = null
+    private var previousScene: IntArray? = null
+    private var viewChangeMs: Int? = null
     private val ambient = IntArray(3)
     private var previous = -1
     private var previousTarget: Int? = null
@@ -43,7 +46,7 @@ class RimMotion(private val startMs: Int = 0) {
             if (last != null && first <= last.last) ranges[ranges.lastIndex] = last.first..end
             else ranges.add(first..end)
         }
-        return RimScan(results(), usableStarts.size, total, ranges)
+        return RimScan(results(), usableStarts.size, total, ranges, viewChangeMs)
     }
 
     private fun reset() {
@@ -52,14 +55,40 @@ class RimMotion(private val startMs: Int = 0) {
         strongest = 0
     }
 
+    // Remove a shared brightness shift, then require widespread changes.
+    // Moving balls and players near the mark should not invalidate a whole view.
+    private fun changedView(scene: IntArray): Boolean {
+        require(scene.size == 16 * 12)
+        val before = previousScene
+        if (before == null) {
+            previousScene = scene.copyOf()
+            return false
+        }
+        val shift = (scene.sum() - before.sum()) / scene.size
+        val quadrants = IntArray(4)
+        for (i in scene.indices) {
+            if (abs(scene[i] - before[i] - shift) >= 32) {
+                quadrants[(i / 96) * 2 + (i % 16) / 8]++
+            }
+        }
+        scene.copyInto(before)
+        return quadrants.sum() >= 96 && quadrants.count { it >= 18 } >= 3
+    }
+
     /** A 32 by 48 luminance patch. Three 16-row bands span the rim. */
-    fun sample(ms: Int, luma: IntArray, requestedMs: Int? = null) {
+    fun sample(ms: Int, luma: IntArray, requestedMs: Int? = null, scene: IntArray? = null) {
         require(ms >= 0 && luma.size == 32 * 48 && (requestedMs == null || requestedMs >= 0))
         val target = requestedMs ?: startMs + samples * STEP_MS
         require(target >= startMs && (target - startMs) % STEP_MS == 0)
         samples++
         val skipped = previousTarget?.let { target - it != STEP_MS } == true
         previousTarget = target
+        if (viewChangeMs != null) return
+        if (scene != null && changedView(scene)) {
+            viewChangeMs = ms
+            reset()
+            return
+        }
         val base = reference
         val gap = ms - previous
         previous = ms
