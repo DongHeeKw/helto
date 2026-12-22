@@ -139,4 +139,19 @@ class RimMotionTest {
         scan.sample(900, IntArray(1536), requestedMs = 900, scene = IntArray(192) { 180 - it % 2 * 180 })
         assertEquals(900, scan.report(10).viewChangeMs)
     }
+
+    @Test fun theDecoderCanStopAtACutWithoutInflatingCoverage() {
+        val finder = RimMotion()
+        repeat(4) { slot ->
+            finder.sample(slot * 100, IntArray(1536), scene = IntArray(192) { it % 2 * 170 })
+            assertTrue(finder.needsSamples)
+        }
+        finder.sample(400, IntArray(1536), scene = IntArray(192) { 170 - it % 2 * 170 })
+        assertFalse(finder.needsSamples)
+        val report = finder.report(expectedSamples = 100)
+        assertEquals(1, report.usableWindows)
+        assertEquals(97, report.totalWindows)
+        assertEquals(listOf(100..9900), report.reviewRanges)
+        assertEquals(400, report.viewChangeMs)
+    }
 }

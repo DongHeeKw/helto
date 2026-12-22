@@ -138,3 +138,8 @@ and require a new mark to scan that view. Lost windows after the change
 remain in the coverage denominator. A change is not proof of a broadcast
 cut. Fast pans or occlusions can also invalidate the view. Local activity at
 the rim alone still resets the crossing detector without ending the scan.
+
+Once a view change invalidates a mark, the decoder may end this rim scan
+immediately. Retain the original requested duration in the report. Never
+treat the unscanned remainder as evidence. Release the current image and
+codec buffers normally. Arc scans keep their independent stopping rules.

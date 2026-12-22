@@ -28,6 +28,8 @@ class RimMotion(private val startMs: Int = 0) {
     private var lastHit = -1
     private val times = mutableListOf<Int>()
 
+    val needsSamples: Boolean get() = viewChangeMs == null
+
     fun results(): List<Int> = times.toList()
 
     fun report(expectedSamples: Int): RimScan {

@@ -26,6 +26,7 @@ internal suspend fun scanArcs(
     val sampler = MaskSampler(color)
     val decoded = decodeSamples(video, start, end, ArcFinder.STEP_MS, report) { target, ms, image, rotation ->
         sampler.sample(finder, target, ms, image, rotation)
+        true
     }
     check(decoded >= 5)
     return finder.results()
@@ -66,13 +67,15 @@ internal suspend fun scanRim(
             scene[i] = luma[crop.left + u, crop.top + v]
         }
         finder.sample(ms, grid, requestedMs = target, scene = scene)
+        finder.needsSamples
     }
     return finder.report(expectedSamples = 1 + (end - start - 1) / RimMotion.STEP_MS)
 }
 
 private suspend fun decodeSamples(
     video: File, start: Int, end: Int, step: Int, report: (Float) -> Unit,
-    sample: (Int, Int, Image, Int) -> Unit,
+    // Return false to end after the output image and buffer are released.
+    sample: (Int, Int, Image, Int) -> Boolean,
 ) = withContext(Dispatchers.IO) {
     require(start >= 0 && end - start in 1..10_000)
     val extractor = MediaExtractor()
@@ -115,12 +118,13 @@ private suspend fun decodeSamples(
                 val output = decoder.dequeueOutputBuffer(info, 5_000)
                 if (output < 0) continue
                 var sampled = false
+                var keepScanning = true
                 try {
                     if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
                         val ms = (info.presentationTimeUs - origin) / 1000L
                         while (target < end && ms - target > step / 2) target += step
                         if (target < end && ms in target until end.toLong()) {
-                            requireNotNull(decoder.getOutputImage(output)).use {
+                            keepScanning = requireNotNull(decoder.getOutputImage(output)).use {
                                 sample(target.toInt(), ms.toInt(), it, rotation)
                             }
                             decoded++
@@ -131,6 +135,7 @@ private suspend fun decodeSamples(
                 } finally {
                     decoder.releaseOutputBuffer(output, false)
                 }
+                if (!keepScanning) break
                 if (sampled) withContext(Dispatchers.Main) {
                     report(((target - start).toFloat() / (end - start)).coerceAtMost(1f))
                 }

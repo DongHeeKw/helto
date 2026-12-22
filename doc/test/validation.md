@@ -151,10 +151,20 @@ windows and a view change at 7.500 s. Selecting the change paused the
 original at 7.500 s on the second angle. No shot was logged. This single
 known edit reuses the same source footage and adds no independent game.
 
-No NBA broadcast was processed. The [NBA.com terms](https://www.nba.com/termsofuse)
+See the [real-game review plan](game-footage.md). No NBA broadcast was processed. The [NBA.com terms](https://www.nba.com/termsofuse)
 restrict commercial reuse without written permission. No appropriate license
 or participant consent was available. For a real game, obtain both before
 import, keep the video local, and separate edits, replays and live possessions
 in the reference annotations. Measure false stops and missed cuts alongside
 unreviewable time, missed shots and duplicate cues. Evaluate edited broadcast
 footage separately from fixed-camera recordings.
+
+### End decoding when the view changes
+
+A regression test initially failed to compile without the decoder stop
+signal. The same Gradle command then passed 41 core tests and built the APK.
+For a change at 400 ms, the scanner needs no further frames and reports
+one usable window out of the 97 originally requested. The Android decoder
+closes the current image and releases the output buffer before leaving its
+loop. Repeating the edited clip on Android 15 preserved the 6.6 s cue,
+7.5 s change and 72/97 coverage. No end-to-end speedup was measured.
