@@ -1,7 +1,7 @@
-# Private shot review v1
+# Private shot review v2
 
 Each published clip may contain one atomically replaced `shot-review.json` sidecar. Its
-`schema_version` is 1. The envelope binds `session_id`, `source_id` and the
+`schema_version` is 2. The envelope binds `session_id`, `source_id` and the
 original's `sha256` to the manifest. `revisions` is an ordered array. Deleting a clip
 removes all versions. A damaged or mismatched file must fail closed.
 
@@ -12,13 +12,15 @@ removes all versions. A damaged or mismatched file must fail closed.
 | position_ms | Nonnegative playback offset in the original, in milliseconds. This is a seek target, not a decoded frame PTS or a camera clock. |
 | kind | TWO, THREE or FREE_THROW, selected by the reviewer |
 | made | Boolean, explicitly confirmed |
+| player_number | Optional clip-local player alias 1–99, null when unassigned |
 | status | VERIFIED or RETRACTED |
 | reason | ADDED, CORRECTED or REMOVED by the local reviewer |
 
 A new verified event starts at revision 1. Correcting or retracting requires the
 current revision and preserves the evidence offset. A duplicate write with the same
 event ID, revision and content does nothing. Differing stale edits are rejected.
-One active shot per exact offset. No player attribution or automatic detection.
+One active shot per exact offset. Read unassigned v1 journals and upgrade on write.
+See [private player review](player-review.md) for attribution and ranking rules.
 
 ## Reviewed statistics v2
 
@@ -30,7 +32,7 @@ a reason. No reviewed attempts means unknown points, including after the last
 retraction. There is no stored score to edit.
 
 Version 2 adds two [shooting metrics](../doc/algorithm/metrics.md) to the v1
-statistics. The v1 journal format stays unchanged. Sum attempts, makes and points
+statistics. Both journal versions use the same clip totals. Sum attempts, makes and points
 before dividing. Retain the numerator and denominator, round only for display
 and allow percentages above 100.
 

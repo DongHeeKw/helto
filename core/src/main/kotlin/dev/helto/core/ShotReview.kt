@@ -26,20 +26,22 @@ data class Shot(
     val made: Boolean,
     val status: ReviewStatus,
     val reason: Reason,
+    val playerNumber: Int? = null,
 ) {
     init {
         require(UUID.fromString(eventId).toString() == eventId)
         require(positionMs >= 0 && revision > 0)
+        require(playerNumber == null || playerNumber in 1..99)
     }
 
-    fun correct(kind: Kind, made: Boolean) =
-        copy(revision = revision + 1, kind = kind, made = made, reason = Reason.CORRECTED)
+    fun correct(kind: Kind, made: Boolean, playerNumber: Int? = this.playerNumber) =
+        copy(revision = revision + 1, kind = kind, made = made, reason = Reason.CORRECTED, playerNumber = playerNumber)
 
     fun retract() = copy(revision = revision + 1, status = ReviewStatus.RETRACTED, reason = Reason.REMOVED)
 
     companion object {
-        fun add(positionMs: Int, kind: Kind, made: Boolean) =
-            Shot(newId(), 1, positionMs, kind, made, ReviewStatus.VERIFIED, Reason.ADDED)
+        fun add(positionMs: Int, kind: Kind, made: Boolean, playerNumber: Int? = null) =
+            Shot(newId(), 1, positionMs, kind, made, ReviewStatus.VERIFIED, Reason.ADDED, playerNumber)
     }
 }
 
@@ -93,6 +95,7 @@ private data class History(
 class ShotReview private constructor(private val history: History) {
     val active: List<Shot>
     val stats: ShotStats
+    val players: List<PlayerShooting>
 
     init {
         val latest = mutableMapOf<String, Shot>()
@@ -105,7 +108,7 @@ class ShotReview private constructor(private val history: History) {
             } else {
                 require(last.status == ReviewStatus.VERIFIED)
                 when (next.status) {
-                    ReviewStatus.VERIFIED -> require(next == last.correct(next.kind, next.made))
+                    ReviewStatus.VERIFIED -> require(next == last.correct(next.kind, next.made, next.playerNumber))
                     ReviewStatus.RETRACTED -> {
                         require(next == last.retract())
                         occupied.remove(next.positionMs)
@@ -116,6 +119,7 @@ class ShotReview private constructor(private val history: History) {
         }
         active = latest.values.filter { it.status == ReviewStatus.VERIFIED }.sortedBy { it.positionMs }
         stats = ShotStats(active)
+        players = shootingRanks(active)
     }
 
     companion object {
@@ -127,9 +131,10 @@ class ShotReview private constructor(private val history: History) {
             require(clip.video.isFile && clip.directory.name == source.sourceId)
             val file = clip.directory.resolve(FILE)
             val data = if (file.exists()) wire.decodeFromString<History>(file.readText())
-                else History(1, source.sessionId, source.sourceId, digest, emptyList())
-            require(data.schemaVersion == 1 && data.sessionId == source.sessionId &&
+                else History(2, source.sessionId, source.sourceId, digest, emptyList())
+            require(data.schemaVersion in 1..2 && data.sessionId == source.sessionId &&
                 data.sourceId == source.sourceId && data.sha256 == digest)
+            if (data.schemaVersion == 1) require(data.revisions.all { it.playerNumber == null })
             return ShotReview(data)
         }
 
@@ -138,7 +143,7 @@ class ShotReview private constructor(private val history: History) {
             val current = read(clip)
             val history = current.history
             if (shot in history.revisions) return current
-            val update = ShotReview(history.copy(revisions = history.revisions + shot))
+            val update = ShotReview(history.copy(schemaVersion = 2, revisions = history.revisions + shot))
             val temp = File.createTempFile("review", ".tmp", clip.directory)
             try {
                 FileOutputStream(temp).use {

@@ -5,6 +5,7 @@ import android.widget.VideoView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -28,7 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private fun time(ms: Int) = String.format(Locale.ROOT, "%02d:%02d.%03d", ms / 60000, ms / 1000 % 60, ms % 1000)
+internal fun time(ms: Int) = String.format(Locale.ROOT, "%02d:%02d.%03d", ms / 60000, ms / 1000 % 60, ms % 1000)
 private val Kind.label get() = when (this) {
     Kind.TWO -> "2 PT"
     Kind.THREE -> "3 PT"
@@ -44,6 +46,8 @@ internal fun ClipScreen(clip: Clip, close: () -> Unit, delete: () -> Unit) {
     var playbackError by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Shot?>(null) }
+    var playersAt by remember(clip) { mutableStateOf<Int?>(null) }
+    var shooter by remember { mutableStateOf<String?>(null) }
     var newShot by remember { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf(false) }
@@ -83,10 +87,16 @@ internal fun ClipScreen(clip: Clip, close: () -> Unit, delete: () -> Unit) {
         position = target.coerceIn(0L, duration.toLong()).toInt()
         media?.seekTo(position.toLong(), MediaPlayer.SEEK_CLOSEST)
     }
-    fun edit(shot: Shot) {
+    fun edit(shot: Shot, track: String? = null) {
+        shooter = track
         editing = shot
         saveError = false
         newShot = false
+    }
+    fun reviewAt(ms: Int, track: String? = null) {
+        val existing = review?.active?.find { it.positionMs == ms }
+        edit(existing ?: Shot.add(ms, Kind.TWO, false), track)
+        newShot = existing == null
     }
     fun save(shot: Shot) {
         if (writing) return
@@ -98,7 +108,7 @@ internal fun ClipScreen(clip: Clip, close: () -> Unit, delete: () -> Unit) {
         }
     }
     LifecycleStartEffect(player) {
-        onStopOrDispose { pause(); media = null }
+        onStopOrDispose { pause(); media = null; playersAt = null }
     }
     DisposableEffect(player) { onDispose { player.stopPlayback() } }
     LaunchedEffect(clip) {
@@ -156,13 +166,18 @@ internal fun ClipScreen(clip: Clip, close: () -> Unit, delete: () -> Unit) {
             }
             Button({
                 pause()
-                val existing = review?.active?.find { it.positionMs == position }
-                edit(existing ?: Shot.add(position, Kind.TWO, false))
-                newShot = existing == null
+                reviewAt(position)
             }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("log-shot"),
                 enabled = ready && review != null, shape = ButtonShape) {
                 Text(if (review?.active?.any { it.positionMs == position } == true) "Edit shot" else "+ Log shot")
             }
+        }
+        FilledTonalButton({
+            pause()
+            selectedPeak = null
+            if (position < duration) playersAt = position
+        }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = ready && position < duration, shape = ButtonShape) {
+            Text("Players & rewind")
         }
         ArcPanel(clip, position, duration, ready, ::pause, { selectedPeak = null; seek(it) }) { peak ->
             selectedPeak = peak
@@ -174,10 +189,12 @@ internal fun ClipScreen(clip: Clip, close: () -> Unit, delete: () -> Unit) {
         }
         review?.let { journal ->
             Summary(journal)
+            if (journal.players.isNotEmpty()) PlayerTable(journal)
             for (shot in journal.active) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton({ seek(shot.positionMs) }, enabled = ready) { Text(time(shot.positionMs)) }
-                    Text(shot.kind.label + if (shot.made) "  ·  Made" else "  ·  Missed", Modifier.weight(1f),
+                    val label = shot.playerNumber?.let { "P$it  ·  " }.orEmpty() + shot.kind.label
+                    Text(label + if (shot.made) "  ·  Made" else "  ·  Missed", Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium)
                     TextButton({ seek(shot.positionMs); edit(shot) }, enabled = ready) { Text("Edit") }
                 }
@@ -190,8 +207,14 @@ internal fun ClipScreen(clip: Clip, close: () -> Unit, delete: () -> Unit) {
         }
         Text(clip.label() + "  ·  " + sampleInfo, color = Muted, fontSize = 13.sp)
     }
+    playersAt?.let { at ->
+        PlayerReplay(clip, at, duration, review != null, dismiss = { playersAt = null }) { track ->
+            playersAt = null
+            reviewAt(at, track)
+        }
+    }
     editing?.let { shot ->
-        ShotEditor(shot, newShot, writing, saveError, { editing = null }, ::save)
+        ShotEditor(shot, newShot, shooter, writing, saveError, { editing = null }, ::save)
     }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
@@ -200,6 +223,32 @@ internal fun ClipScreen(clip: Clip, close: () -> Unit, delete: () -> Unit) {
         confirmButton = { TextButton(delete) { Text("Delete") } },
         dismissButton = { TextButton({ confirmDelete = false }) { Text("Keep") } },
     )
+}
+
+@Composable
+private fun PlayerTable(review: ShotReview) {
+    Column(Modifier.fillMaxWidth().background(Color(0xff1d222b), ButtonShape).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Private shooting ranks", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+        val assigned = review.players.sumOf { it.stats.reviewedAttempts }
+        Text("$assigned of ${review.active.size} shots assigned · This video only", color = Muted)
+        Text("Provisional eFG% order. At least two players need 5 field goal attempts each. Defense and passing are unmeasured.",
+            color = Muted, style = MaterialTheme.typography.bodySmall)
+        fun percent(metric: Efficiency) = metric.percent?.let { String.format(Locale.getDefault(), "%.1f%%", it) } ?: "—"
+        for (player in review.players) {
+            HorizontalDivider()
+            val stats = player.stats
+            val fg = stats.fieldGoals
+            val rank = player.rank?.let { "#$it" } ?: "—"
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("$rank   P${player.number}", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                Text("eFG  ${percent(stats.effectiveFieldGoal)}", color = Lime, fontWeight = FontWeight.Bold)
+            }
+            Text("${stats.points} PTS   ·   FG ${fg.makes}/${fg.attempts}   ·   TS ${percent(stats.trueShooting)}",
+                style = MaterialTheme.typography.bodyMedium)
+            player.reason?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
 }
 
 @Composable
@@ -300,11 +349,13 @@ private fun Accuracy(name: String, shooting: Shooting) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ShotEditor(
-    shot: Shot, fresh: Boolean, writing: Boolean, failed: Boolean, dismiss: () -> Unit, save: (Shot) -> Unit,
+    shot: Shot, fresh: Boolean, track: String?, writing: Boolean, failed: Boolean, dismiss: () -> Unit, save: (Shot) -> Unit,
 ) {
     var kind by remember { mutableStateOf(if (fresh) null else shot.kind) }
     var made by remember { mutableStateOf(if (fresh) null else shot.made) }
     var removing by remember { mutableStateOf(false) }
+    var number by remember { mutableStateOf(shot.playerNumber?.toString().orEmpty()) }
+    val valid = number.toIntOrNull() in 1..99 || (number.isEmpty() && track == null)
     AlertDialog(
         onDismissRequest = { if (!writing) dismiss() },
         title = { Text(if (removing) "Remove shot?" else "Shot at " + time(shot.positionMs)) },
@@ -323,6 +374,16 @@ private fun ShotEditor(
                             FilterChip(made == result, { made = result }, { Text(if (result) "Made" else "Missed") })
                         }
                     }
+                    OutlinedTextField(
+                        value = number,
+                        onValueChange = { if (it.length <= 2 && it.all { c -> c in '0'..'9' }) number = it },
+                        modifier = Modifier.fillMaxWidth().testTag("player-number"),
+                        label = { Text(if (track == null) "Player 1–99 (optional)" else "Player 1–99 for $track") },
+                        supportingText = { Text("Use the same private number for this player throughout this video.") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = number.isNotEmpty() && !valid,
+                        singleLine = true,
+                    )
                     if (!fresh) TextButton({ removing = true }) {
                         Text("Remove shot", color = MaterialTheme.colorScheme.error)
                     }
@@ -334,10 +395,10 @@ private fun ShotEditor(
             Button(onClick = {
                 save(when {
                     removing -> shot.retract()
-                    fresh -> shot.copy(kind = requireNotNull(kind), made = requireNotNull(made))
-                    else -> shot.correct(requireNotNull(kind), requireNotNull(made))
+                    fresh -> shot.copy(kind = requireNotNull(kind), made = requireNotNull(made), playerNumber = number.toIntOrNull())
+                    else -> shot.correct(requireNotNull(kind), requireNotNull(made), number.toIntOrNull())
                 })
-            }, enabled = !writing && kind != null && made != null) {
+            }, enabled = !writing && kind != null && made != null && (valid || removing)) {
                 Text(when { removing -> "Remove"; fresh -> "Confirm shot"; else -> "Save correction" })
             }
         },

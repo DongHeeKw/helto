@@ -72,7 +72,7 @@ internal suspend fun scanRim(
     return finder.report(expectedSamples = 1 + (end - start - 1) / RimMotion.STEP_MS)
 }
 
-private suspend fun decodeSamples(
+internal suspend fun decodeSamples(
     video: File, start: Int, end: Int, step: Int, report: (Float) -> Unit,
     // Return false to end after the output image and buffer are released.
     sample: (Int, Int, Image, Int) -> Boolean,
@@ -150,7 +150,7 @@ private suspend fun decodeSamples(
     decoded
 }
 
-private class Channel(plane: Image.Plane) {
+internal class Channel(plane: Image.Plane) {
     private val data = plane.buffer
     private val offset = data.position()
     private val row = plane.rowStride
