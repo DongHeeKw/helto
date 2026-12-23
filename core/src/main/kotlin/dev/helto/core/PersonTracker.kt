@@ -14,10 +14,10 @@ data class PersonBox(
     private val width = right - left
     private val height = bottom - top
 
-    internal fun distance(other: PersonBox): Double {
+    internal fun distance(other: PersonBox, from: Vec = foot): Double {
         if (other.height / height !in .6..1.7 || other.width / width !in .45..2.2) return Double.POSITIVE_INFINITY
-        return hypot((foot.x - other.foot.x) / maxOf(width, other.width),
-            (foot.y - other.foot.y) * 2 / maxOf(height, other.height))
+        return hypot((from.x - other.foot.x) / maxOf(width, other.width),
+            (from.y - other.foot.y) * 2 / maxOf(height, other.height))
     }
 }
 
@@ -26,6 +26,8 @@ data class TrackedPerson(val id: Int, val box: PersonBox)
 /** Short-lived scan ids. Only continue a unique best match in both directions. */
 class PersonTracker {
     private var previous = emptyList<TrackedPerson>()
+    private var origins = emptyMap<Int, Vec>()
+    private var previousInterval = STEP_MS
     private var lastSlot = -STEP_MS
     private var lastMs = -STEP_MS
     private var next = 1
@@ -34,12 +36,27 @@ class PersonTracker {
     fun sample(slot: Int, ms: Int, boxes: List<PersonBox>, scene: IntArray? = null): List<TrackedPerson> {
         require(slot >= 0 && slot > lastSlot && ms - slot in 0..100)
         val changed = scene != null && view.changedView(scene)
-        if (changed || slot - lastSlot != STEP_MS || ms - lastMs !in 100..300) previous = emptyList()
+        val elapsed = ms - lastMs
+        if (changed || slot - lastSlot != STEP_MS || elapsed !in 100..300) {
+            previous = emptyList()
+            origins = emptyMap()
+        }
         lastSlot = slot
         lastMs = ms
         val current = boxes.filter { it.score >= MIN_SCORE }
         val costs = previous.map { track -> current.map { track.box.distance(it) } }
-        val forward = costs.map(::unique)
+        // A close pair can swap order between two frames. Motion may veto
+        // a nearest match, but cannot create associations or missing boxes.
+        val forward = previous.mapIndexed { index, track ->
+            val nearest = unique(costs[index]) ?: return@mapIndexed null
+            val origin = origins[track.id] ?: return@mapIndexed nearest
+            val foot = track.box.foot
+            val expected = foot + (foot - origin) * (elapsed.toDouble() / previousInterval)
+            val predicted = unique(current.map { track.box.distance(it, expected) })
+            nearest.takeIf { it == predicted }
+        }
+        origins = previous.associate { it.id to it.box.foot }
+        previousInterval = elapsed
         previous = current.mapIndexed { i, box ->
             val match = unique(costs.map { it[i] })?.takeIf { forward[it] == i }
             TrackedPerson(if (match == null) next++ else previous[match].id, box)
@@ -55,7 +72,7 @@ class PersonTracker {
 
     companion object {
         const val MODEL = "efficientdet-lite0-metadata-1"
-        const val VERSION = "mutual-match-v1"
+        const val VERSION = "mutual-motion-v2"
         const val STEP_MS = 200
         const val MIN_SCORE = .35
     }
